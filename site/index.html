@@ -46,6 +46,7 @@
     <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex</code></dd>
     <dt>Set up a machine over your ssh login</dt><dd><code>axs up you@robot</code></dd>
     <dt>Open a terminal on it</dt><dd><code>axs robot</code></dd>
+    <dt>Or, with Tailscale, run this on each machine and skip the rest</dt><dd><code>axs service install --tailnet</code></dd>
   </dl>
   <p>No root, no certificates, no configuration file. If port 7422 is closed, axs travels inside ssh instead.</p>
 </section>
@@ -59,6 +60,8 @@
     <dd>Nothing queues behind it. Your letters are already on the screen, and the next picture of the terminal replaces the one that went missing.</dd>
     <dt>a program repaints all the time</dt>
     <dd>You get the newest screen, never the backlog. Ctrl-C works while output floods past.</dd>
+    <dt>you forget what a machine is called</dt>
+    <dd>Run <code>axs</code> and type a few letters. It searches your tailnet and your local network, and shows which machines are ready.</dd>
     <dt>you scroll up</dt>
     <dd>The lines are in your own terminal, where you expect them. You do not need tmux for that.</dd>
     <dt>you paste a screenshot</dt>
@@ -69,6 +72,8 @@
     <dd><code>axs forward robot --auto</code> makes every port it opens reachable from here.</dd>
     <dt>you only have your phone</dt>
     <dd><code>axs ui --qr</code> puts all your machines and terminals on one page.</dd>
+    <dt>an app only knows ssh</dt>
+    <dd><code>axs ssh-config robot --install</code> gives it the host <code>robot.axs</code>, which lasts through outages like everything else.</dd>
     <dt>a firewall blocks UDP</dt>
     <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
   </dl>
@@ -80,44 +85,44 @@
   <div class="charts">
     <table>
       <caption>Run one command <span>at a 100 ms round trip</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:1166;--m:1166"><i></i>1,166 ms</td></tr>
-      <tr class="ssh"><th>ssh, already open</th><td style="--v:204;--m:1166"><i></i>204 ms</td></tr>
-      <tr class="axs"><th>axs, first time</th><td style="--v:205;--m:1166"><i></i>205 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:104;--m:1166"><i></i>104 ms</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:1164;--m:1164"><i></i>1,164 ms</td></tr>
+      <tr class="ssh"><th>ssh, already open</th><td style="--v:203;--m:1164"><i></i>203 ms</td></tr>
+      <tr class="axs"><th>axs, first time</th><td style="--v:204;--m:1164"><i></i>204 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:104;--m:1164"><i></i>104 ms</td></tr>
     </table>
     <table>
       <caption>See the letter you typed <span>with 5% of packets lost</span></caption>
-      <tr class="ssh"><th>ssh, middle</th><td style="--v:176;--m:470"><i></i>176 ms</td></tr>
-      <tr class="ssh"><th>ssh, worst</th><td style="--v:470;--m:470"><i></i>470 ms</td></tr>
-      <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:470"><i></i>1 ms</td></tr>
-      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:470"><i></i>1 ms</td></tr>
+      <tr class="ssh"><th>ssh, middle</th><td style="--v:181;--m:598"><i></i>181 ms</td></tr>
+      <tr class="ssh"><th>ssh, worst</th><td style="--v:598;--m:598"><i></i>598 ms</td></tr>
+      <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:598"><i></i>1 ms</td></tr>
+      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:598"><i></i>1 ms</td></tr>
     </table>
     <table>
       <caption>Come back <span>after 20 seconds without a network</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:14137;--m:14137"><i></i>14.1 s</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:2064;--m:14137"><i></i>2.1 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:274;--m:14137"><i></i>0.3 s</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:13934;--m:13934"><i></i>13.9 s</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2065;--m:13934"><i></i>2.1 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:108;--m:13934"><i></i>0.1 s</td></tr>
+    </table>
+    <table>
+      <caption>Download 150 MB <span>at 200 Mbit/s and a 100 ms round trip</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:12.0;--m:12.0"><i></i>12.0 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:7.5;--m:12.0"><i></i>7.5 s</td></tr>
     </table>
     <table>
       <caption>Stop a program that floods the screen <span>at 10 Mbit/s</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:855;--m:855"><i></i>855 ms</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:64;--m:855"><i></i>64 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:72;--m:855"><i></i>72 ms</td></tr>
-    </table>
-    <table>
-      <caption>Come back <span>after 5 seconds without a network</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:3612;--m:3612"><i></i>3.6 s</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:70;--m:3612"><i></i>0.07 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:259;--m:3612"><i></i>0.26 s</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:858;--m:858"><i></i>858 ms</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:69;--m:858"><i></i>69 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:84;--m:858"><i></i>84 ms</td></tr>
     </table>
     <table>
       <caption>Data used per second <span>by 12 lines that repaint ten times a second</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:10.6;--m:10.6"><i></i>10.6 kB</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.6"><i></i>2.0 kB</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.6"><i></i>3.0 kB</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:10.5;--m:10.5"><i></i>10.5 kB</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.5"><i></i>2.0 kB</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.5"><i></i>3.0 kB</td></tr>
     </table>
   </div>
-  <p>Mosh had the good ideas about typing and screens in 2012, and it still wins the last three. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
+  <p>Lose one packet in a hundred, and that download runs at 2.4 Mbit/s over ssh and at 161 over axs.</p>
+  <p>Mosh had the good ideas about typing and screens in 2012, and it still wins the last two. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
   <p>On a fast local network you will not notice a difference from ssh. To see your own numbers, run <code>axs race robot</code>.</p>
 </section>
 
@@ -155,7 +160,8 @@ $ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
     <li><b>Nobody outside the project has audited it.</b> The encryption is standard TLS 1.3 and QUIC. Everything around it is new. Run it on a private network, next to ssh.</li>
     <li>The address of a machine contains its key. axs never asks you to accept an unknown one.</li>
     <li>A machine you connect to can only change what your terminal displays. It cannot send control codes, and it has to ask before it opens anything on your side.</li>
-    <li>The Windows version passes its tests under Wine, but nobody has run it on a real Windows machine yet.</li>
+    <li>With <code>--tailnet</code>, a machine lets in your own Tailscale devices, and therefore anyone who can log in to one of them.</li>
+    <li>The tests run on real Windows, but nobody has used the Windows version for daily work yet.</li>
   </ul>
 </section>
 </main>

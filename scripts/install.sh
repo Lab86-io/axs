@@ -27,7 +27,7 @@ main() {
   mv -f "$tmp/axs" "$dir/axs"
   echo "Installed $("$dir/axs" version) to $dir/axs"
   case :$PATH: in
-    *":$dir:"*) echo "Next: axs up HOST, for a machine you can already reach with ssh." ;;
+    *":$dir:"*) echo "Next: axs up HOST, for a machine you can already reach with ssh. With Tailscale: axs service install --tailnet, on each machine." ;;
     *) echo "$dir is not in your PATH. Add it, or run $dir/axs up HOST." ;;
   esac
 }

@@ -1,12 +1,18 @@
 ---
 name: axs
-description: Run commands, edit files and use terminals on remote machines with axs. Use it instead of ssh when the host appears in `axs host ls`.
+description: Run commands, edit files and use terminals on remote machines with axs. Use it instead of ssh when the host is listed as ready by `axs find`.
 ---
 
 # axs
 
 `axs` runs things on other machines. Jobs live on the host, so a dropped
 connection, a closed laptop or a cancelled call never kills them.
+
+## Find a machine
+
+    axs find --json              # or: axs find TEXT
+
+Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean that the owner has to set something up. Tell them, and do not try to change it yourself.
 
 ## Run a command
 

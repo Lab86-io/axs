@@ -18,7 +18,7 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "axs/0.2.0"
+var Software = "axs/0.3.0"
 
 const (
 	Version     = 0

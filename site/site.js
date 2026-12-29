@@ -8,7 +8,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // How long each of 72 letters took to appear over ssh, at a 100 ms round trip
 // with 5% loss, in the order they were typed. From bench/results.json.
-const WAITS = [124, 198, 183, 130, 118, 171, 124, 185, 139, 243, 145, 114, 186, 134, 126, 128, 188, 299, 130, 273, 185, 417, 236, 235, 189, 123, 231, 209, 178, 153, 124, 162, 120, 107, 248, 160, 176, 151, 113, 211, 311, 197, 403, 276, 200, 191, 124, 175, 110, 202, 114, 219, 189, 153, 126, 179, 305, 140, 170, 145, 174, 130, 120, 470, 335, 259, 178, 176, 109, 160, 109, 184];
+const WAITS = [172, 157, 288, 266, 214, 146, 176, 186, 162, 366, 252, 204, 158, 139, 227, 197, 119, 117, 154, 230, 111, 115, 151, 121, 194, 102, 196, 260, 218, 327, 194, 155, 188, 172, 171, 110, 116, 127, 370, 208, 180, 286, 248, 113, 208, 135, 235, 182, 173, 226, 144, 253, 152, 141, 280, 223, 118, 154, 213, 187, 233, 136, 120, 124, 251, 159, 222, 114, 598, 472, 327, 170];
 
 const BASE = ['#0e2029', '#e08a8a', '#7fc7a4', '#f0dca6', '#8bb8e0', '#e57db4', '#86cfd6', '#dbe7ea', '#6f8b96', '#f0a5a5', '#a5dfc2', '#f7ebc6', '#b2d2ef', '#f0a8cf', '#b1e4e8', '#ffffff'];
 const color = c => {
@@ -229,8 +229,8 @@ function toggle() {
   if (cut) { sim.cuts.push([now, Infinity]); return; }
   const c = sim.cuts[sim.cuts.length - 1];
   c[1] = now;
-  // Medians: 3.6 s after 5 s, 14.1 s after 20 s. axs: 0.26 s and 0.27 s.
-  const after = { ssh: Math.max(.2, (now - c[0]) * .71), axs: .27 };
+  // Medians: 3.6 s after 5 s, 13.9 s after 20 s. axs: 0.07 s and 0.11 s.
+  const after = { ssh: Math.max(.2, (now - c[0]) * .7), axs: .1 };
   for (const who in after) {
     const sh = sim.shells[who];
     for (const x of sh.held || []) sh.add(now + after[who], x);

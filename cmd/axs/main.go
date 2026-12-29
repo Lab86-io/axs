@@ -31,8 +31,10 @@ import (
 const usage = `axs - remote shells and commands for people and agents
 
 Start
-  axs up [USER@]HOST              set a machine up over your existing ssh login
-  axs HOST                        open a terminal that survives anything
+  axs                             search your machines and open a terminal on one
+  axs find [TEXT] [--json]        list the machines on your tailnet and local network
+  axs up [USER@]HOST [--tailnet]  set a machine up over your existing ssh login
+  axs HOST                        open a terminal that survives a lost connection
   axs HOST CMD ARG...             run one command
   axs race HOST                   time axs against ssh on your own link
 
@@ -62,6 +64,7 @@ Ports
   axs ports HOST                  what is listening there
   axs proxy HOST [TARGET:PORT]    for ssh's ProxyCommand; default localhost:22
   axs ssh-config HOST             config that makes plain ssh survive drops too
+      --install (add it to ~/.ssh/config, for "ssh HOST.axs")  --remove
 
 Files
   axs read HOST PATH [--offset N] [--limit N]
@@ -77,17 +80,20 @@ Access
   axs grant HOST KEY --ttl 1h [--op OP] [--exec "git status"] [--path DIR] [--net HOST:PORT]
 
 On the machine you connect to
-  axs serve [--listen :7422]      axs service install|uninstall|status
+  axs serve [--listen :7422 | --listen tailscale]
+  axs service install [--listen ADDR] [--tailnet]    axs service uninstall|status
   axs address                     what clients need to connect
   axs authorize KEY [--name N] [--op OP] [--exec "CMD ARG"] [--path DIR]
                     [--net HOST:PORT] [--ttl DUR] [--delegate]
-  axs revoke KEY
+  axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
+  axs authorize                   list who may connect
+  axs revoke KEY|NAME|tailnet
 
 Agents
   axs mcp                         MCP server on stdio
   axs skill                       print instructions to give an agent
 
-HOST is a saved name or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
+HOST is a saved name, a device on your tailnet or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
 In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
 Exit codes: the command's own; 128+N if signaled; 75 still running; 255 axs error.
 `

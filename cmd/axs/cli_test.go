@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -103,5 +105,93 @@ func TestUIToken(t *testing.T) {
 	st, err := os.Stat(filepath.Join(home(), "ui-token"))
 	if err != nil || st.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
 		t.Errorf("token file: %v %v", st.Mode(), err)
+	}
+}
+
+// The user's ssh config must keep its meaning, byte for byte, and our settings
+// must win over a "Host *" in it.
+func TestSSHConfigIsEditedWithCare(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "config")
+	const theirs = "User me\nServerAliveInterval 60\nHost *\n  Compression yes\nHost web\n  Port 2222" // no newline at the end
+	if err := os.WriteFile(f, []byte(theirs), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	addr := ident.Address{Addr: "192.0.2.7:7422"}
+	robot, web := sshBlock("/opt/my axs/axs", "robot", addr, hostEntry{}), sshBlock("/opt/axs", "web", addr, hostEntry{})
+	for _, x := range []struct{ name, block string }{{"robot", robot}, {"web", web}, {"robot", robot}} {
+		if err := editSSHConfig(f, x.name, x.block); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := os.ReadFile(f)
+	if strings.Count(string(b), "Host robot.axs\n") != 1 || strings.Count(string(b), "Host web.axs\n") != 1 || !strings.HasSuffix(string(b), theirs) {
+		t.Fatalf("got:\n%s", b)
+	}
+	if ssh, err := exec.LookPath("ssh"); err == nil {
+		get := func(host string) string {
+			out, err := exec.Command(ssh, "-F", f, "-G", host).CombinedOutput()
+			if err != nil {
+				t.Fatalf("ssh -G: %v: %s", err, out)
+			}
+			return "\n" + strings.ReplaceAll(string(out), "\r", "")
+		}
+		for host, want := range map[string][]string{
+			"robot.axs": {"hostname 192.0.2.7", "serveraliveinterval 0", "user me", "compression yes"},
+			"web":       {"hostname web", "serveraliveinterval 60", "user me", "port 2222"},
+			"other":     {"hostname other", "serveraliveinterval 60", "user me", "port 22"},
+		} {
+			got := get(host)
+			for _, w := range want {
+				if !strings.Contains(got, "\n"+w+"\n") {
+					t.Errorf("%s: no %q in:%s", host, w, got)
+				}
+			}
+			if strings.Contains(got, "\nproxycommand ") != (host == "robot.axs") {
+				t.Errorf("%s: wrong ProxyCommand", host)
+			}
+		}
+	}
+	for _, name := range []string{"robot", "web", "robot"} {
+		if err := editSSHConfig(f, name, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := os.ReadFile(f); string(b) != theirs {
+		t.Errorf("not as it was:\n%s", b)
+	}
+	if st, _ := os.Stat(f); runtime.GOOS != "windows" && st.Mode().Perm() != 0o640 {
+		t.Errorf("mode is now %v", st.Mode())
+	}
+}
+
+func TestPickerFindsAndMoves(t *testing.T) {
+	p := &picker{all: map[string]machine{}}
+	for _, m := range []machine{{Name: "web-1", State: checking}, {Name: "web-2", State: offline}, {Name: "robot", State: bare}, {Name: "Desk", State: ready}} {
+		p.all[m.Name] = m
+	}
+	names := func() (out []string) {
+		for _, m := range p.list() {
+			out = append(out, m.Name)
+		}
+		return
+	}
+	if got := strings.Join(names(), " "); got != "Desk web-1 robot web-2" {
+		t.Errorf("order: %s", got)
+	}
+	// What Enter does must not change under the user's finger.
+	p.key("\x1b[B")
+	chosen := p.at
+	p.all["Aldebaran"] = machine{Name: "Aldebaran", State: ready}
+	if names(); p.at != chosen || chosen != "web-1" {
+		t.Errorf("the mark moved from %s to %s", chosen, p.at)
+	}
+	delete(p.all, "Aldebaran")
+	p.key("web")
+	if got := strings.Join(names(), " "); got != "web-1 web-2" || p.at != "web-1" {
+		t.Errorf("filtered: %s, marked %s", got, p.at)
+	}
+	p.key("\x7f\x7f\x7f")
+	if len(names()) != 4 {
+		t.Errorf("backspace left %v", names())
 	}
 }

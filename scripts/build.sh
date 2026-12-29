@@ -28,7 +28,7 @@ mkdir -p dist/site/conformance
 cp conformance/screen.json conformance/decode.py dist/site/conformance/
 go -C site/pages run . "$PWD/dist/site"
 if [ -n "$url" ]; then
-  for f in index.html readme.html; do sed "s|@RELEASES@|$url|g" "dist/site/$f" > dist/tmp && cat dist/tmp > "dist/site/$f"; done
+  for f in index.html readme.html; do sed "s|https://github.com/Lab86-io/axs/releases/latest/download|$url|g" "dist/site/$f" > dist/tmp && cat dist/tmp > "dist/site/$f"; done
   rm dist/tmp
 fi
 cd dist

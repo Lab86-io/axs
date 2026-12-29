@@ -440,10 +440,9 @@ func editSSHConfig(file, name, block string) error {
 		s = s[:i] + s[j+len(end):]
 	}
 	if block != "" {
-		if s != "" && !strings.HasSuffix(s, "\n") {
-			s += "\n"
-		}
-		s += begin + block + end
+		// ssh takes the first value it finds, so this must stand before any
+		// "Host *". "Match all" ends it for whatever follows.
+		s = begin + block + "Match all\n" + end + s
 	}
 	if s == string(old) {
 		return nil

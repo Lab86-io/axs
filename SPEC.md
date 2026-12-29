@@ -1,6 +1,6 @@
 # AXS/0: Agent eXecution Shell
 
-Status: draft 0.2, December 2026. "Must" and "must not" are requirements. Draft 0.2 adds TCP, live screens, tunnels and datagrams to draft 0.1.
+Status: draft 0.3, December 2026. "Must" and "must not" are requirements. Draft 0.3 adds discovery (2.4), the `join` operation (11.2) and keys in datagrams (8.4) to draft 0.2.
 
 AXS opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
 
@@ -31,6 +31,7 @@ A connection offers four things: bidirectional streams opened by the client, one
 
 - QUIC version 1 (RFC 9000) with TLS 1.3 (RFC 9001) and datagrams (RFC 9221).
 - Endpoints must send initial packets of at most 1200 bytes, so that AXS works across tunnels with a 1280-byte MTU.
+- Endpoints should use a congestion control that does not take every lost packet for a full network, such as BBR. They should let a stream have 16 MiB under way, or a fast and distant link stays partly idle.
 
 ### 2.2 TCP
 
@@ -59,6 +60,18 @@ The same records work over any byte pipe, such as `ssh HOST axs pipe`. TLS still
 ### 2.3 Datagrams
 
 A datagram is a 1-byte kind and a payload, under 1000 bytes in total. Kind 1 is a ping, which the peer returns as kind 2. Kind 3 confirms a screen frame (section 8.3). Kind 4 carries keys to a silent host (section 8.4). Losing a datagram must never affect correctness.
+
+### 2.4 Discovery
+
+A client can ask whether a server is at an address, or send the question to a broadcast address. The question is one UDP packet of at least 512 bytes to the server's port:
+
+`00` `axs who 0` `0A`, 8 random bytes, then zeros.
+
+The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.3.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
+
+- An answer must not be longer than the question. Otherwise a server could be used to flood someone else.
+- A server should answer private, link-local and tailnet addresses only.
+- **An answer proves nothing.** A client may use the key in it only if the network itself proves who has the address, as WireGuard does on a tailnet. Otherwise the user must confirm the key in another way.
 
 ## 3. Identity
 
@@ -129,7 +142,7 @@ Every error answers two questions: did it happen, and may I retry?
 
 Codes:
 
-- Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal`
+- Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal` `join` `join_failed`
 - Jobs: `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
 - Files: `not_found` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
 - Tunnels: `connect_failed` `listen_failed` `no_such_conn` `too_many_connections` `reset`
@@ -337,6 +350,17 @@ A key marked `delegate` may lend access: `base64url(payload) "." base64url(signa
 ```
 
 The signature is Ed25519 over `axs-grant-v0`, a newline, then the payload bytes. The server must check the signature, that `sub` is the connected key, that `aud` is itself, and `exp`. Both the lender's and the grant's permissions must allow each action. A borrower cannot lend further. Removing the lender ends its grants.
+
+### 11.2 Devices of the same owner
+
+On a network that proves which device has which address, such as a tailnet, a server may let in all devices of its owner without listing their keys first.
+
+1. A device with an unknown key sends any request. The server answers with the error `join`.
+2. The client listens on a TCP port of the address that it uses towards the server and sends the operation `join` with `{"port": N}`.
+3. The server waits until the TLS handshake is complete, since early data does not prove an address. It then connects to that address and port with TLS, presents its own key, and checks that the other side has the key from the request. This step matters: programs in containers and networks behind a device share its address, but cannot be reached there.
+4. The server saves the key together with the device's addresses. It accepts the key from those addresses only, and only while the rule that let it in exists. The client then repeats its first request.
+
+The server must refuse its own address, because other users of the same machine have it too. It must refuse devices that are shared by another account or have no owner. A key or device that the owner removed must not be able to join again. If the call back fails, the error is `join_failed`.
 
 ## 12. Security notes
 
