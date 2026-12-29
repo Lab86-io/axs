@@ -226,15 +226,23 @@ func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) mach
 
 func ago(t time.Time) string {
 	d := time.Since(t)
-	switch {
-	case t.IsZero() || t.Year() < 2000:
-		return ""
-	case d < time.Hour:
-		return fmt.Sprintf("seen %d min ago", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("seen %d hours ago", int(d.Hours()))
+	say := func(n int, unit string) string {
+		if n != 1 {
+			unit += "s"
+		}
+		return fmt.Sprintf("seen %d %s ago", n, unit)
 	}
-	return fmt.Sprintf("seen %d days ago", int(d.Hours()/24))
+	switch {
+	case t.Year() < 2000: // Tailscale does not know
+		return ""
+	case d < time.Minute: // or in the future, if the clocks differ
+		return "seen just now"
+	case d < time.Hour:
+		return say(int(d.Minutes()), "minute")
+	case d < 48*time.Hour:
+		return say(int(d.Hours()), "hour")
+	}
+	return say(int(d.Hours()/24), "day")
 }
 
 // meet finds a machine that was never saved, by its name on the tailnet, and

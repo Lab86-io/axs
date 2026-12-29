@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Lab86-io/axs/internal/client"
 	"github.com/Lab86-io/axs/internal/ident"
@@ -193,5 +194,18 @@ func TestPickerFindsAndMoves(t *testing.T) {
 	p.key("\x7f\x7f\x7f")
 	if len(names()) != 4 {
 		t.Errorf("backspace left %v", names())
+	}
+}
+
+func TestAgo(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		-time.Minute: "seen just now", 90 * time.Second: "seen 1 minute ago", 3 * time.Hour: "seen 3 hours ago", 80 * 24 * time.Hour: "seen 80 days ago",
+	} {
+		if got := ago(time.Now().Add(-d)); got != want {
+			t.Errorf("%v: %q", d, got)
+		}
+	}
+	if got := ago(time.Time{}); got != "" {
+		t.Errorf("never seen: %q", got)
 	}
 }
