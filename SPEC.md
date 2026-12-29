@@ -1,0 +1,361 @@
+# AXS/0: Agent eXecution Shell
+
+Status: draft 0.2, December 2026. "Must" and "must not" are requirements. Draft 0.2 adds TCP, live screens, tunnels and datagrams to draft 0.1.
+
+AXS opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
+
+## 1. What changes from SSH
+
+| | SSH | AXS |
+|---|---|---|
+| Round trips to the first result | about 8 to 10 | 2 on first contact, 1 afterwards |
+| Terminal output | every byte the program wrote, in order | the newest screen, as a change from the last one you have |
+| A lost packet | everything behind it waits | the next frame replaces it |
+| Typing | shown after a round trip | shown at once, then confirmed |
+| Connection drops | the shell usually dies | the shell, jobs and tunnels continue, and clients resume |
+| Command format | one string, parsed by the remote shell | an argument list, passed exactly |
+| Retrying | may run the command twice | the same request id runs at most once |
+| Result | a byte stream and an exit code | state, exit code, signal, duration, separate bounded outputs |
+| Unknown host | interactive prompt | the key is part of the address |
+| Access | a whole account per key | operations, commands, paths, ports and an expiry per key |
+
+AXS does not define any cryptography. It uses TLS 1.3 as published.
+
+## 2. Transport
+
+The default port is 7422, for both UDP and TCP. The ALPN name is `axs/0`.
+
+A connection offers four things: bidirectional streams opened by the client, one-way streams opened by the server, unordered datagrams that may be lost, and an error when the link fails. Each request uses one bidirectional stream, so a slow request does not delay another.
+
+### 2.1 QUIC
+
+- QUIC version 1 (RFC 9000) with TLS 1.3 (RFC 9001) and datagrams (RFC 9221).
+- Endpoints must send initial packets of at most 1200 bytes, so that AXS works across tunnels with a 1280-byte MTU.
+
+### 2.2 TCP
+
+Some networks block UDP. A server should therefore also accept TLS 1.3 over TCP on the same port number. A client should try UDP first, start TCP as well if UDP has not answered within about a second, and remember for some minutes that a network needed TCP. TCP carries no early data.
+
+After the TLS handshake, both sides send records: a 1-byte type, a 4-byte big-endian stream number, a 4-byte big-endian length, then the payload, at most 16 KiB.
+
+| Type | Name | Payload |
+|---|---|---|
+| 1 | open | none. Opens a stream that has no data yet |
+| 2 | data | stream bytes. Also opens the stream |
+| 3 | fin | none. Clean end of the sender's side |
+| 4 | reset | none. The sender abandoned its side |
+| 5 | stop | none. The receiver wants no more data |
+| 6 | window | 4-byte count of additional bytes the sender may send |
+| 7 | datagram | datagram bytes, on stream 0 |
+| 8 | ping | 8 bytes, on stream 0 |
+| 9 | pong | the bytes of a ping, on stream 0 |
+
+- Client streams have odd numbers and server streams have even ones. Server streams are one-way.
+- Each stream starts with a window of 1 MiB. A peer that sends more than it was allowed has broken the connection.
+- A receiver must bound the work that pings cause. It may answer only the newest one.
+
+The same records work over any byte pipe, such as `ssh HOST axs pipe`. TLS still runs end to end inside the pipe.
+
+### 2.3 Datagrams
+
+A datagram is a 1-byte kind and a payload, under 1000 bytes in total. Kind 1 is a ping, which the peer returns as kind 2. Kind 3 confirms a screen frame (section 8.3). Losing a datagram must never affect correctness.
+
+## 3. Identity
+
+- An identity is an Ed25519 key, written `ed25519:` followed by the unpadded base64url public key.
+- Each side presents its key in a self-signed X.509 certificate. Names and validity dates in the certificate have no meaning. Both sides must present one.
+- A host address is `axs://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
+
+## 4. Framing
+
+Every stream carries frames: a 1-byte type, a 4-byte big-endian length, then the payload. Payloads are at most 1 MiB.
+
+| Type | Name | From | Payload |
+|---|---|---|---|
+| 1 | request | client | JSON. Always the first frame |
+| 2 | event | either | JSON |
+| 3 | stdout | server | bytes |
+| 4 | stderr | server | bytes |
+| 5 | stdin | client | bytes. In `job.live`, an 8-byte offset comes first |
+| 6 | control | client | JSON: `{"signal":"INT"}`, `{"resize":{"rows":24,"cols":80}}` or `{"ack":12}` |
+| 7 | data | either | file, output or tunnel bytes |
+| 8 | history | server | lines that left a live screen (section 8.4) |
+| 9 | ack | either | 8-byte count of tunnel bytes received |
+
+For `exec` and `job.attach`, the end of the client's side of the stream is the end of input. A stream reset is never an end of input. A receiver must treat data cut off by a reset as incomplete.
+
+One-way streams are the exception. They carry a single screen frame and no framing (section 8.2).
+
+## 5. Requests
+
+```json
+{"v":0, "op":"exec", "id":"4f0c…", "ts":1798510771620, "grant":"…", "params":{…}}
+```
+
+- `id`: 16 to 64 characters of `[A-Za-z0-9_-]`, chosen at random by the client.
+- `ts`: client time in Unix milliseconds. The server must refuse a request more than 5 minutes from its own clock (`stale`).
+- `grant`: optional, see section 11.
+- The server must reject unknown fields in `params`, permission files and grants. A misspelled limit then fails instead of being ignored.
+- A server should accept at most 64 KiB in a request from a key that it does not list.
+
+### 5.1 At most once
+
+This rule is what makes retries, and early data, safe.
+
+- For every operation that changes something, the server must remember the pair (client key, `id`) and must not perform it again.
+- A repeat with identical `params` returns the original outcome. A repeat with different `params` fails with `id_conflict`.
+- `exec` records are written to disk before the process starts and are kept for at least 24 hours. Records for other operations are kept for at least 15 minutes. Both exceed the 10-minute span in which a request can be fresh.
+- Ids of `job.attach`, `job.live`, `tcp` and `tcp.listen` are single-use, because those streams carry input. What they resume is named inside `params` instead.
+- A client that loses its connection retries with the same `id` and a new `ts`.
+
+### 5.2 Early data
+
+A client may send any request as TLS 0-RTT data. An attacker can capture and resend such packets, but the copy is either a duplicate (5.1) or stale (`ts`). A server must not accept session tickets issued before it restarted, unless it also kept every record from section 5.1.
+
+Early data has no forward secrecy. Clients should offer a way to turn it off.
+
+## 6. Events and errors
+
+`{"type": "started" | "exit" | "result" | "error" | …, "result": …, "error": …}`
+
+Every error answers two questions: did it happen, and may I retry?
+
+```json
+{"code":"precondition_failed", "message":"…", "executed":"no", "retry":"after_change"}
+```
+
+- `executed`: `no`, `yes` or `unknown`. A client that loses contact after sending must report `unknown`, never `no`.
+- `retry`: `same_id`, `after_change` or `never`.
+
+Codes:
+
+- Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal`
+- Jobs: `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
+- Files: `not_found` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
+- Tunnels: `connect_failed` `listen_failed` `no_such_conn` `too_many_connections` `reset`
+- Added by clients: `unreachable` `connection_lost` `host_key_mismatch` `bad_response`
+
+## 7. Commands and jobs
+
+### 7.1 exec
+
+| Param | Meaning |
+|---|---|
+| `argv` | Program and arguments. The server must not pass them through a shell |
+| `script` | Instead of `argv`: text for `/bin/sh`, or for PowerShell on Windows |
+| `cwd`, `env` | Working directory (default: home) and extra variables |
+| `stdin` | `true` if stdin frames follow. Otherwise the command reads from `/dev/null` |
+| `pty` | `{"rows","cols","term","cell_w","cell_h","raw"}` to run in a terminal. Without `argv` or `script`, it runs the login shell |
+| `timeout_ms` | Stop the job after this long |
+| `wait_ms` | Return a `running` result after this long. Counted from the end of stdin |
+| `stream` | `true` for live stdout and stderr frames, then `exit`. Otherwise a single `result` |
+| `head`, `tail` | Bytes of each output to include. Default 8192 each, at most 65536 together |
+| `clean` | `true` to drop escape sequences and overwritten progress lines from the result |
+
+Every command is a job. Its id is `j` followed by the first 20 hex digits of SHA-256(`axs-job-v0` NUL client key NUL request id), so a client that lost its connection already knows it.
+
+- A job must outlive the connection that started it.
+- A job ends when its main process ends. Background children that still hold stdout must not delay the result.
+- If stdin breaks off before its FIN, the server must stop the job with reason `stdin_aborted`. A cut-off import must not look like a finished one.
+- On Unix, `timeout_ms` and signals apply to the process group. A timeout sends SIGTERM, then SIGKILL. On Windows, `INT` presses Ctrl-C if the job has a terminal, and any other signal ends the job object.
+- The environment should match the user's login shell.
+- A server must refuse arguments that Windows cannot pass to a batch file exactly (`unsafe_argument`).
+
+A `pty` job has a screen on the host (section 8) unless `raw` is set.
+
+### 7.2 Results
+
+```json
+{"job":"j0e7d…", "state":"exited", "exit_code":0, "duration_ms":3,
+ "stdout":{"size":48211, "data":"…", "tail":"…", "omitted":[8190,40021]},
+ "stderr":{"size":0, "data":""}}
+```
+
+- `state`: `running`, `exited`, `signaled` or `unknown`. The last means that the server restarted and lost the exit status. A server must not guess.
+- `reason`: `timeout`, `killed`, `stdin_aborted`, `output_limit`, `abandoned` or `server_restarted`.
+- `omitted`: the byte range left out, which `job.read` can fetch. Cuts fall between UTF-8 characters.
+- `encoding`: `base64` if the output is not UTF-8.
+- `replayed`: `true` if this id had already run.
+
+### 7.3 Job operations
+
+- `job.list`, `job.wait` (`job`, `wait_ms`, `head`, `tail`), `job.read` (`job`, `stream`, `offset`, `limit`) and `job.signal` (`job`, `signal`).
+- `job.attach` (`job`, `offset_out`, `offset_err`) resumes live output at those offsets.
+- `job.live` shows and drives a screen (section 8).
+- `job.screen` (`job`, `settle_ms`, `wait_ms`) returns the screen as text, once it has been quiet for `settle_ms`.
+- `job.input` (`job`, `input`, `keys`, `settle_ms`) types text, presses named keys such as `enter` or `ctrl-c`, and returns the screen that results.
+- `job.image` (`job`, `image`) returns an image on the screen as PNG.
+
+A key sees only the jobs it started, unless its permissions are unrestricted. To type into a job, a key must also be allowed to start that job's `argv` now.
+
+## 8. Live screens
+
+SSH sends what a program wrote. `job.live` sends what the screen looks like. The host runs the terminal emulator, and each viewer receives the difference between the newest screen and the last one it confirmed. A program that repaints 60 times a second costs only what the viewer can use.
+
+### 8.1 Joining
+
+| Param | Meaning |
+|---|---|
+| `viewer` | Random name of this window. It stays the same across reconnects |
+| `tag` | Non-zero 64-bit number that marks this attachment's frames |
+| `start`, `start_id` | `exec` parameters and the request id under which they run at most once |
+| `job` | Instead of `start`: a job to join |
+| `size` | The viewer's window, as `pty` |
+| `hist` | Next history line wanted, or -1 for recent ones |
+| `from` | Input bytes that this viewer knows were typed |
+
+The server answers `started` with the `job` and `input`, the number of this viewer's input bytes that it has accepted. The client resends from there. After a lost connection, the client sends the same `start_id`, `viewer` and offsets again, whether or not it ever saw an answer.
+
+Several viewers may share a screen. The one who typed last sets its size.
+
+### 8.2 Frames
+
+The server sends each frame on its own one-way stream: the 8-byte big-endian `tag`, three varints, then the change (section 8.5).
+
+- `seq`: the frame's number. It starts at 1 and grows.
+- `base`: the frame that the change applies to. 0 means an empty 1 by 1 screen.
+- `echo`: how many of the viewer's input bytes this screen reflects. The server counts a byte once the program had 50 ms to react to it.
+
+A client shows the newest complete frame and ignores older ones. A frame whose `base` it no longer has is dropped. Because frames are independent streams, a lost packet delays only the frame it belonged to.
+
+The server should send at most one frame per half round trip, keep few frames unconfirmed, and abandon a frame once it is probably lost and a newer one exists.
+
+### 8.3 Confirming
+
+The client confirms every frame it can use as a base: datagram kind 3 with the 8-byte tag and 8-byte `seq`, or a control frame `{"ack":seq}` where datagrams do not work. The server then encodes against that frame. A client keeps the states that the server may still refer to, within a limit.
+
+### 8.4 The request stream
+
+- Client to server: stdin frames, each starting with the 8-byte offset of its first byte. The server skips bytes that it already has and must end the attachment if bytes are missing. Every key therefore arrives exactly once, across any number of reconnects.
+- History frames: the varint number of the first line, then a packed list of lines (section 8.5). These are the lines that left the top of the screen, so that a client can put them in its own scrollback. A server may skip lines that a slow link cannot keep up with.
+- Events: `clipboard`, `notify` and `show`, which the program asked for (section 12.2).
+- `exit`: the result, and the `seq` of the final screen. The client should show that frame before it leaves.
+
+### 8.5 Encoding
+
+A varint is LEB128, as in Go's `encoding/binary`. Signed ones use zigzag. A string is a varint length and UTF-8 bytes.
+
+Changes and line lists are packed: a byte 0 and the raw bytes, or a byte 1 and the bytes compressed with DEFLATE (RFC 1951).
+
+A change holds, in order:
+
+1. Width, height. Signed: cursor column, cursor row.
+2. Modes, as a varint of bits. From bit 0: cursor hidden, alternate screen, application cursor keys, application keypad, bracketed paste, focus reports, mouse X10, mouse press and release, mouse drag, all mouse movement, SGR mouse encoding, reversed colors.
+3. One byte for the cursor shape (as in DECSCUSR) and one for the kitty keyboard flags.
+4. New bells and new history lines since the base.
+5. One flag byte. Bit 0: a title string follows. Bit 1: an image list follows, as a count and, for each image, an id string and 11 signed varints: column, row, width and height in cells, source x, y, width and height, offset x and y, and layer.
+6. Row operations until every row is covered. Each starts with the varint `n << 2 | op`.
+
+| op | Meaning |
+|---|---|
+| 0 | `n` rows equal the base rows in the same place |
+| 1 | `n` rows equal the base rows starting at the varint that follows |
+| 2 | One row, given as changes to the base row in the same place |
+
+If the size changed, the base is a blank screen of the new size. A blank cell is a space in the default style. A changed row is a varint count of runs. Each run is the varint `skip << 2 | kind`, a style, and its content:
+
+| kind | Content |
+|---|---|
+| 0 | String of characters that each fill one cell |
+| 1 | Varint count, then a string of the one character to repeat |
+| 2 | Varint width (1 or 2), then a string with one grapheme |
+
+`skip` counts cells from the end of the previous run. A character of width 2 also fills the cell to its right. If the runs of a row leave only one half of such a character, that cell becomes a space in the same style.
+
+A style is a varint index. An index equal to the number of styles seen so far in this message defines a new one: foreground, background, underline color, attributes and a link string. A color is 0 for the default, `1 << 24 | index`, or `2 << 24 | rgb`. The low byte of the attributes holds bold, faint, italic, blink, fast blink, reverse, hidden and strikethrough, from bit 0. The next byte is the underline style: none, single, double, curly, dotted, dashed.
+
+A list of lines is a count, then for each line its byte length and content: a varint width and the row encoded against blanks. Style numbers start again at 0 in every line.
+
+The folder [conformance](conformance) holds test vectors and a second decoder in Python.
+
+### 8.6 Limits
+
+The host is not trusted with the viewer's terminal or memory. A decoder must refuse:
+
+- screens over 1000 cells on a side or 250,000 cells in total
+- history frames over 8192 lines or 200,000 cells
+- cell text over 64 bytes, links over 2 KiB, titles over 1 KiB, image ids over 128 bytes, more than 256 images
+- messages that inflate to more than 48 MiB
+- **any string that is not valid UTF-8 or contains a character below U+0020 or from U+007F to U+009F**
+
+The last rule means that a host can change the cells of a viewer's terminal and nothing else. It cannot send escape sequences.
+
+### 8.7 Predicted typing
+
+A client may show typed characters before the host confirms them. It should do so only while predictions come true, mark or withhold them where a program may not echo (such as a password prompt), and remove any that a frame with a sufficient `echo` contradicts.
+
+## 9. Tunnels
+
+`tcp` (`conn`, `addr`, `recv`, `from`) connects to `addr` from the host. `conn` is a random name chosen by the client. The server answers `open`, and then both sides send the same frames:
+
+- Data: the 8-byte offset of the first byte, then bytes. No bytes means the end of that direction, which counts as one more byte.
+- Ack: the 8-byte count of bytes received.
+
+Each side keeps what the other has not confirmed. After a lost connection, the client sends a new `tcp` request with the same `conn`, and both continue at `recv`. The programs at the two ends do not notice. A server should hold a tunnel without a client for some minutes. If it no longer has the connection, it must answer `no_such_conn` and must not dial again.
+
+An `error` event reports that one end's connection broke. What that end sent before it broke must still be delivered.
+
+- `tcp.listen` (`listen`, `addr`) listens on the host. The server sends `listening`, then an `incoming` event with a `conn` for each connection, which the client picks up with `tcp`.
+- `tcp.ports` lists the TCP ports that the user's programs serve.
+
+## 10. Files
+
+Paths are absolute or start with `~/`.
+
+- `fs.read` (`path`, `offset`, `limit`): a result, then exactly `length` bytes. Files up to 32 MiB include a `sha256` of the whole file.
+- `fs.write` (`path`, `size`, `sha256`, `if_match`, `mode`, `mkdirs`): replaces the file atomically after checking the body against `size` and `sha256`. `if_match` is the expected current hash, or `absent`.
+- `fs.edit` (`path`, `old`, `new`, `all`, `if_match`): replaces exact text. It fails if `old` is missing, or occurs more than once without `all`.
+- `fs.stat`, `fs.list`.
+
+`info` describes the host and what the calling key may do.
+
+## 11. Access
+
+The server lists trusted keys, each with a permission set:
+
+```json
+{"ops":["exec","fs.read","net"], "exec":[["git","status"],["uptime","$"]],
+ "paths":["/srv/app"], "net":["localhost:3000","db.internal:*"]}
+```
+
+- `ops`: `*`, `exec`, `fs.read`, `fs.write`, `net`. An empty list permits nothing.
+- `exec`: allowed argument prefixes. A final `$` requires an exact match. A key with exec rules must not set `env`.
+- `paths`: roots for file operations and `cwd`. The server must enforce them when opening the file, including through symlinks.
+- `net`: addresses that tunnels may reach, compared as written. `*` matches any host or port. A key with `net` rules must not listen, and `tcp.ports` shows it only the ports it can reach.
+
+The server must check permissions on every request. It must also check again, at least every few seconds, for each open `job.live`, `job.attach`, `tcp` and `tcp.listen`, and end those that are no longer allowed. Removing a key then also closes the terminals it has open. Jobs that it started keep running.
+
+**Exec rules are a guard rail, not a sandbox.** Many programs can run other programs or write files. To contain hostile code, use a separate user, container or VM.
+
+### 11.1 Grants
+
+A key marked `delegate` may lend access: `base64url(payload) "." base64url(signature)`.
+
+```json
+{"v":0, "iss":"<lender>", "sub":"<borrower>", "aud":"<host key>", "exp":1798514371, "caps":{…}}
+```
+
+The signature is Ed25519 over `axs-grant-v0`, a newline, then the payload bytes. The server must check the signature, that `sub` is the connected key, that `aud` is itself, and `exp`. Both the lender's and the grant's permissions must allow each action. A borrower cannot lend further. Removing the lender ends its grants.
+
+## 12. Security notes
+
+### 12.1 For servers
+
+- Session tickets on the client allow connecting without the private key for up to 7 days, so they need the same protection as the key. Removing the key on the server still stops them.
+- A request refused with `retry: same_id` was not recorded. If its packets were captured, a replay within 5 minutes could still run it once.
+- The server should log each request before acting on it, and limit how much strangers can make it log. Arguments are logged as sent, so secrets belong in stdin or files.
+- A server should limit unfinished handshakes, jobs, viewers and tunnels, in total and per key or address.
+- `if_match` protects against other AXS clients. A local program can still write between the check and the rename.
+
+### 12.2 For clients
+
+A program on the host can ask for the viewer's attention. The host may be hostile, so these requests are only requests.
+
+- `show` names a file or a link that a program wants opened on the viewer's machine. The program writes `ESC ] 7422 ; show ; TOKEN ; TARGET BEL` to its terminal, with the token from its `AXS_SHOW` variable, so that printed text alone cannot trigger it. A client must ask before opening anything, unless the user trusts that host. It must not execute what it opens. It should display HTML in a sandbox without access to local files.
+- A link to a port on the host is reached through a tunnel from a different local port, so that a host cannot pose as another local service. The exception is a login page that returns to a fixed port. A client must ask before that one even for a trusted host.
+- `notify` text should carry the host's name.
+- `clipboard` can set the viewer's clipboard. A client must not let the host read it.
+
+## 13. Not in this version
+
+Switching between user accounts, directory sync, UDP tunnels, X11 forwarding, SCP and SFTP compatibility, passwords, certificates issued by an authority, and hardware-backed keys.

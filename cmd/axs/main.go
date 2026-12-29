@@ -1,0 +1,816 @@
+// Command axs is the AXS client, server and MCP bridge.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jjalangtry/axs/internal/client"
+	"github.com/jjalangtry/axs/internal/ident"
+	"github.com/jjalangtry/axs/internal/screen"
+	"github.com/jjalangtry/axs/internal/server"
+	"github.com/jjalangtry/axs/internal/wire"
+)
+
+const usage = `axs - remote shells and commands for people and agents
+
+Start
+  axs up [USER@]HOST              set a machine up over your existing ssh login
+  axs HOST                        open a terminal that survives anything
+  axs HOST CMD ARG...             run one command
+  axs race HOST                   time axs against ssh on your own link
+
+Terminals (they keep running when you leave)
+  axs shell HOST [-- ARGV...]     same as axs HOST
+  axs attach HOST [JOB]           come back to one, from any machine
+  axs show FILE|URL               inside a terminal: open it on the viewer's machine
+  axs ui                          all machines and terminals in a browser
+      --listen ADDR --qr (for a phone)  --keep-link (the same link every time)
+
+Commands
+  axs run  HOST [-c SCRIPT | -- ARGV...]    stream output, pass the exit code
+  axs exec HOST[,HOST...] [-c SCRIPT | -- ARGV...]    print one JSON result per host
+      --cwd DIR  --env K=V  --timeout DUR (kill after)  -i (send stdin)
+      --wait DUR (exec: return "running" after)  --head N  --tail N  --id ID (16-64 characters)
+      --clean (drop escape codes and progress redraws)  --pty (exec: with a screen)
+  axs jobs HOST                   axs wait HOST JOB [--wait DUR]
+  axs kill HOST JOB [--signal TERM]
+  axs output HOST JOB [--stream stderr] [--offset N] [--limit N]
+  axs screen HOST JOB [--settle 300ms]      print a terminal's screen as text
+  axs type HOST JOB [--text T] [KEY...]     press keys, then print the screen
+
+Ports
+  axs forward HOST [BIND:]PORT[:TARGET:PORT]...    reach a port on or near HOST
+      --auto (every port a program there opens)  --socks PORT
+      --reverse (let HOST reach a port here)
+  axs ports HOST                  what is listening there
+  axs proxy HOST [TARGET:PORT]    for ssh's ProxyCommand; default localhost:22
+  axs ssh-config HOST             config that makes plain ssh survive drops too
+
+Files
+  axs read HOST PATH [--offset N] [--limit N]
+  axs write HOST PATH [--if-match SHA|absent] [--mkdirs]   (body on stdin)
+  axs edit HOST PATH --old TEXT --new TEXT [--all] [--if-match SHA]
+  axs ls HOST PATH                axs stat HOST PATH
+
+Access
+  axs id                          this machine's key
+  axs host add NAME axs://KEY@ADDR[:PORT] [-- VIA COMMAND...]
+  axs host ls                     axs host rm NAME        axs info HOST
+  axs host trust NAME             open what it shows without asking (distrust undoes it)
+  axs grant HOST KEY --ttl 1h [--op OP] [--exec "git status"] [--path DIR] [--net HOST:PORT]
+
+On the machine you connect to
+  axs serve [--listen :7422]      axs service install|uninstall|status
+  axs address                     what clients need to connect
+  axs authorize KEY [--name N] [--op OP] [--exec "CMD ARG"] [--path DIR]
+                    [--net HOST:PORT] [--ttl DUR] [--delegate]
+  axs revoke KEY
+
+Agents
+  axs mcp                         MCP server on stdio
+  axs skill                       print instructions to give an agent
+
+HOST is a saved name or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
+In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
+Exit codes: the command's own; 128+N if signaled; 75 still running; 255 axs error.
+`
+
+type list []string
+
+func (l *list) String() string     { return strings.Join(*l, ",") }
+func (l *list) Set(s string) error { *l = append(*l, s); return nil }
+
+func home() string {
+	if h := os.Getenv("AXS_HOME"); h != "" {
+		return h
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		die(err)
+	}
+	return filepath.Join(h, ".axs")
+}
+
+// printJSON also escapes the control characters JSON lets through, since hosts
+// choose much of this text and a terminal would act on them.
+func printJSON(w io.Writer, v any) {
+	b, _ := wire.Marshal(v)
+	var out strings.Builder
+	for _, r := range string(b) {
+		if r >= 0x7f && r < 0xa0 {
+			fmt.Fprintf(&out, `\u%04x`, r)
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	fmt.Fprintln(w, out.String())
+}
+
+// safe is for text from a host that goes to the terminal as it is.
+func safe(s string) string { return screen.Printable(s, 1000) }
+
+func die(err error) {
+	var we *wire.Error
+	if errors.As(err, &we) {
+		printJSON(os.Stderr, map[string]any{"error": we})
+	} else {
+		fmt.Fprintln(os.Stderr, "axs:", safe(err.Error()))
+	}
+	os.Exit(255)
+}
+
+func identity() *ident.Identity {
+	id, err := ident.LoadOrCreate(filepath.Join(home(), "id_ed25519"))
+	if err != nil {
+		die(err)
+	}
+	return id
+}
+
+func hostsPath() string { return filepath.Join(home(), "hosts.json") }
+
+// hostEntry is a saved machine. Early versions stored only the address.
+type hostEntry struct {
+	Addr string   `json:"addr"`
+	Via  []string `json:"via,omitempty"` // command that reaches it when no port is open
+	SSH  []string `json:"ssh,omitempty"` // arguments that make ssh reach it, for axs race
+
+	Trust bool `json:"trust,omitempty"` // files and links it shows open without asking
+}
+
+func (h *hostEntry) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		return json.Unmarshal(b, &h.Addr)
+	}
+	type plain hostEntry
+	return json.Unmarshal(b, (*plain)(h))
+}
+
+func loadHosts() (map[string]hostEntry, error) {
+	m := map[string]hostEntry{}
+	b, err := os.ReadFile(hostsPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return m, json.Unmarshal(b, &m)
+}
+
+func hostNames() []string {
+	m, _ := loadHosts()
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func saveHost(name string, h hostEntry) error {
+	m, err := loadHosts()
+	if err != nil {
+		return err
+	}
+	m[name] = h
+	return saveFile(hostsPath(), m)
+}
+
+func saveFile(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func lookup(name string) (ident.Address, hostEntry, error) {
+	h := hostEntry{Addr: name}
+	if !strings.HasPrefix(name, "axs://") {
+		m, err := loadHosts()
+		if err != nil {
+			return ident.Address{}, h, err
+		}
+		var ok bool
+		if h, ok = m[name]; !ok {
+			return ident.Address{}, h, wire.Refuse("unknown_host", "no saved host %q; set it up with: axs up %s", name, name)
+		}
+	}
+	a, err := ident.ParseAddress(h.Addr)
+	return a, h, err
+}
+
+func dial(name string) (*client.Client, error) {
+	a, h, err := lookup(name)
+	if err != nil {
+		return nil, err
+	}
+	return dialEntry(a, h), nil
+}
+
+func dialEntry(a ident.Address, h hostEntry) *client.Client {
+	sessions := filepath.Join(home(), "sessions")
+	if os.Getenv("AXS_NO_0RTT") != "" {
+		sessions = ""
+	}
+	c := client.New(identity(), a, sessions)
+	c.Grant, c.Via = os.Getenv("AXS_GRANT"), h.Via
+	return c
+}
+
+// args is a parsed command line: positionals, plus everything after "--".
+type args struct {
+	pos  []string
+	rest []string
+}
+
+func parse(fs *flag.FlagSet, in []string) args {
+	var a args
+	for i, x := range in {
+		if x == "--" {
+			in, a.rest = in[:i], in[i+1:]
+			break
+		}
+	}
+	fs.SetOutput(io.Discard)
+	for { // flags may come before or after positionals
+		if err := fs.Parse(in); err != nil {
+			die(fmt.Errorf("%s: %w", fs.Name(), err))
+		}
+		if fs.NArg() == 0 {
+			return a
+		}
+		a.pos = append(a.pos, fs.Arg(0))
+		in = fs.Args()[1:]
+	}
+}
+
+func (a args) need(n int, form string) {
+	if len(a.pos) != n {
+		die(fmt.Errorf("usage: axs %s", form))
+	}
+}
+
+func main() {
+	os.Setenv("QUIC_GO_DISABLE_RECEIVE_BUFFER_WARNING", "true")
+	if len(os.Args) < 2 {
+		fmt.Print(usage)
+		os.Exit(2)
+	}
+	ctx := context.Background()
+	cmd, in := os.Args[1], os.Args[2:]
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	switch cmd {
+	case "exec", "run":
+		cmdRun(ctx, cmd, fs, in)
+	case "shell":
+		a := parse(fs, in)
+		a.need(1, "shell HOST")
+		cmdShell(ctx, a.pos[0], "", a.rest)
+	case "attach":
+		a := parse(fs, in)
+		if len(a.pos) == 1 {
+			a.pos = append(a.pos, latestTerminal(ctx, a.pos[0]))
+		}
+		a.need(2, "attach HOST [JOB]")
+		cmdShell(ctx, a.pos[0], a.pos[1], nil)
+	case "screen", "type":
+		cmdScreen(ctx, cmd, fs, in)
+	case "forward":
+		cmdForward(ctx, fs, in)
+	case "ports":
+		a := parse(fs, in)
+		a.need(1, "ports HOST")
+		var out []wire.Port
+		call(ctx, a.pos[0], "tcp.ports", nil, &out)
+		for _, p := range out {
+			printJSON(os.Stdout, p)
+		}
+	case "proxy":
+		cmdProxy(ctx, fs, in)
+	case "ssh-config":
+		cmdSSHConfig(fs, in)
+	case "show":
+		cmdShow(fs, in)
+	case "ui":
+		cmdUI(ctx, fs, in)
+	case "up":
+		cmdUp(ctx, fs, in)
+	case "service":
+		cmdService(fs, in)
+	case "race":
+		cmdRace(ctx, fs, in)
+	case "skill":
+		fmt.Print(skill)
+	case "address":
+		cmdAddress(fs, in)
+	case "pipe":
+		cmdPipe(fs, in)
+	case "jobs", "wait", "kill", "output":
+		cmdJobs(ctx, cmd, fs, in)
+	case "read", "write", "edit", "ls", "stat":
+		cmdFiles(ctx, cmd, fs, in)
+	case "info":
+		a := parse(fs, in)
+		a.need(1, "info HOST")
+		var out wire.Info
+		call(ctx, a.pos[0], "info", nil, &out)
+		printJSON(os.Stdout, out)
+	case "id":
+		fmt.Println(identity().Pub)
+	case "host":
+		cmdHost(fs, in)
+	case "grant":
+		cmdGrant(fs, in)
+	case "authorize", "revoke":
+		cmdAuthorize(cmd, fs, in)
+	case "serve":
+		cmdServe(fs, in)
+	case "mcp":
+		mcp(ctx)
+	case "version", "--version":
+		fmt.Println(wire.Software)
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		// "axs HOST" and "axs HOST CMD ARG...", as with ssh.
+		if _, _, err := lookup(cmd); err != nil {
+			die(fmt.Errorf("%q is neither a command nor a saved host; run axs help", cmd))
+		}
+		if len(in) > 0 && in[0] == "--" {
+			in = in[1:]
+		}
+		if len(in) == 0 {
+			cmdShell(ctx, cmd, "", nil)
+			return
+		}
+		cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe", "--"}, in...))
+	}
+}
+
+func call(ctx context.Context, host, op string, params, out any) {
+	c, err := dial(host)
+	if err != nil {
+		die(err)
+	}
+	defer c.Close()
+	if params == nil {
+		params = struct{}{}
+	}
+	if err := c.Call(ctx, op, params, 0, nil, out, nil); err != nil {
+		c.Close()
+		die(err)
+	}
+}
+
+func exitCode(r *wire.JobResult) int {
+	switch {
+	case r.State == wire.Running:
+		return 75
+	case r.ExitCode != nil:
+		return *r.ExitCode
+	case r.Signal != "":
+		return 128 + sigNum(r.Signal)
+	}
+	return 255
+}
+
+func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
+	var p wire.ExecParams
+	var env list
+	script := fs.String("c", "", "")
+	stdin := optFlag{}
+	fs.Var(&stdin, "i", "")
+	pty := fs.Bool("pty", false, "")
+	fs.BoolVar(&p.Clean, "clean", false, "")
+	timeout := fs.Duration("timeout", 0, "")
+	wait := fs.Duration("wait", 60*time.Second, "")
+	id := fs.String("id", client.NewID(), "")
+	fs.StringVar(&p.Cwd, "cwd", "", "")
+	fs.Var(&env, "env", "")
+	fs.IntVar(&p.Head, "head", 0, "")
+	fs.IntVar(&p.Tail, "tail", 0, "")
+	a := parse(fs, in)
+	a.need(1, cmd+" HOST [-c SCRIPT | -- ARGV...]")
+	switch {
+	case *script != "" && a.rest != nil:
+		die(errors.New("use -c or --, not both"))
+	case *script != "":
+		p.Script = *script
+	case len(a.rest) > 0:
+		p.Argv = a.rest
+	case *pty:
+	default:
+		die(errors.New("nothing to run: give -c SCRIPT or -- ARGV..."))
+	}
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			die(fmt.Errorf("--env %q must be K=V", kv))
+		}
+		if p.Env == nil {
+			p.Env = map[string]string{}
+		}
+		p.Env[k] = v
+	}
+	p.TimeoutMs = timeout.Milliseconds()
+	useStdin := stdin.on(func() bool { // a bare "axs HOST CMD" takes piped input, as ssh does
+		st, err := os.Stdin.Stat()
+		return err == nil && (st.Mode()&os.ModeNamedPipe != 0 || st.Mode().IsRegular())
+	})
+	if cmd == "exec" {
+		p.WaitMs = wait.Milliseconds()
+		if *pty {
+			p.PTY = &wire.PTY{Rows: 40, Cols: 120}
+		}
+		var body func() io.Reader
+		if useStdin {
+			b, err := io.ReadAll(os.Stdin)
+			if err != nil {
+				die(err)
+			}
+			body = func() io.Reader { return bytes.NewReader(b) }
+		}
+		if hosts := strings.Split(a.pos[0], ","); len(hosts) > 1 {
+			os.Exit(fanOut(ctx, hosts, *id, p, body))
+		}
+		c, err := dial(a.pos[0])
+		if err != nil {
+			die(err)
+		}
+		r, err := c.Exec(ctx, *id, p, body)
+		c.Close()
+		if err != nil {
+			die(err)
+		}
+		printJSON(os.Stdout, r)
+		os.Exit(exitCode(r))
+	}
+	c, err := dial(a.pos[0])
+	if err != nil {
+		die(err)
+	}
+	var r *wire.JobResult
+	{
+		ctl := make(chan wire.Control, 4)
+		go forwardSignals(ctl)
+		s := client.Streams{Stdout: os.Stdout, Stderr: os.Stderr, Control: ctl}
+		if useStdin {
+			s.Stdin = os.Stdin
+		}
+		r, err = c.Run(ctx, p, s)
+	}
+	c.Close()
+	if err != nil {
+		die(err)
+	}
+	if r.Reason != "" {
+		fmt.Fprintf(os.Stderr, "axs: job %s: %s\n", safe(r.Job), safe(r.Reason))
+	}
+	os.Exit(exitCode(r))
+}
+
+// forwardSignals sends Ctrl-C to the remote job. A second one quits locally and
+// leaves the job as it is.
+func forwardSignals(ctl chan<- wire.Control) {
+	ch := make(chan os.Signal, 4)
+	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+	n := 0
+	for sig := range ch {
+		if n++; n > 1 {
+			os.Exit(130)
+		}
+		ctl <- wire.Control{Signal: sigName(sig.(syscall.Signal))}
+	}
+}
+
+// optFlag is a flag that is off, on, or "on if stdin is a pipe".
+type optFlag struct{ v string }
+
+func (f *optFlag) String() string     { return f.v }
+func (f *optFlag) Set(s string) error { f.v = s; return nil }
+func (f *optFlag) IsBoolFlag() bool   { return true }
+func (f *optFlag) on(auto func() bool) bool {
+	return f.v == "true" || f.v == "pipe" && auto()
+}
+
+// fanOut runs the same command on several hosts at once.
+func fanOut(ctx context.Context, hosts []string, id string, p wire.ExecParams, body func() io.Reader) int {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	worst := 0
+	for _, h := range hosts {
+		wg.Go(func() {
+			line, code := map[string]any{"host": h}, 255
+			c, err := dial(h)
+			if err == nil {
+				var r *wire.JobResult
+				if r, err = c.Exec(ctx, id, p, body); err == nil {
+					line["result"], code = r, exitCode(r)
+				}
+				c.Close()
+			}
+			if err != nil {
+				line["error"] = asError(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			printJSON(os.Stdout, line)
+			worst = max(worst, code)
+		})
+	}
+	wg.Wait()
+	return worst
+}
+
+func asError(err error) *wire.Error {
+	var we *wire.Error
+	if !errors.As(err, &we) {
+		we = wire.Refuse("local_error", "%v", err)
+	}
+	return we
+}
+
+func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
+	var p wire.JobParams
+	wait := fs.Duration("wait", 60*time.Second, "")
+	fs.StringVar(&p.Signal, "signal", "TERM", "")
+	fs.StringVar(&p.Stream, "stream", "stdout", "")
+	fs.Int64Var(&p.Offset, "offset", 0, "")
+	fs.Int64Var(&p.Limit, "limit", 0, "")
+	fs.IntVar(&p.Head, "head", 0, "")
+	fs.IntVar(&p.Tail, "tail", 0, "")
+	a := parse(fs, in)
+	if cmd == "jobs" {
+		a.need(1, "jobs HOST")
+		out := []wire.JobResult{}
+		call(ctx, a.pos[0], "job.list", nil, &out)
+		for _, j := range out {
+			printJSON(os.Stdout, j)
+		}
+		return
+	}
+	a.need(2, cmd+" HOST JOB")
+	p.Job = a.pos[1]
+	var r wire.JobResult
+	switch cmd {
+	case "wait":
+		p.WaitMs = wait.Milliseconds()
+		call(ctx, a.pos[0], "job.wait", p, &r)
+		printJSON(os.Stdout, r)
+		os.Exit(exitCode(&r))
+	case "kill":
+		call(ctx, a.pos[0], "job.signal", p, &r)
+		printJSON(os.Stdout, r)
+	case "output":
+		c, err := dial(a.pos[0])
+		if err != nil {
+			die(err)
+		}
+		defer c.Close()
+		if err := c.Call(ctx, "job.read", p, 0, nil, new(json.RawMessage), os.Stdout); err != nil {
+			die(err)
+		}
+	}
+}
+
+func cmdFiles(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
+	var p wire.FSParams
+	fs.Int64Var(&p.Offset, "offset", 0, "")
+	fs.Int64Var(&p.Limit, "limit", 0, "")
+	fs.StringVar(&p.IfMatch, "if-match", "", "")
+	fs.StringVar(&p.Old, "old", "", "")
+	fs.StringVar(&p.New, "new", "", "")
+	fs.BoolVar(&p.All, "all", false, "")
+	fs.BoolVar(&p.Mkdirs, "mkdirs", false, "")
+	mode := fs.String("mode", "", "")
+	a := parse(fs, in)
+	a.need(2, cmd+" HOST PATH")
+	p.Path = a.pos[1]
+	if *mode != "" {
+		if _, err := fmt.Sscanf(*mode, "%o", &p.Mode); err != nil {
+			die(fmt.Errorf("--mode %q is not octal", *mode))
+		}
+	}
+	c, err := dial(a.pos[0])
+	if err != nil {
+		die(err)
+	}
+	defer c.Close()
+	var r wire.FSResult
+	switch cmd {
+	case "read":
+		err = c.Call(ctx, "fs.read", p, 0, nil, &r, os.Stdout)
+	case "write":
+		var b []byte
+		if b, err = io.ReadAll(os.Stdin); err == nil {
+			err = c.WriteFile(ctx, p, b, &r)
+		}
+	case "edit":
+		err = c.Call(ctx, "fs.edit", p, 0, nil, &r, nil)
+	case "ls":
+		err = c.Call(ctx, "fs.list", p, 0, nil, &r, nil)
+	case "stat":
+		err = c.Call(ctx, "fs.stat", p, 0, nil, &r, nil)
+	}
+	if err != nil {
+		c.Close()
+		die(err)
+	}
+	if cmd != "read" {
+		printJSON(os.Stdout, r)
+	}
+}
+
+func cmdHost(fs *flag.FlagSet, in []string) {
+	a := parse(fs, in)
+	switch {
+	case len(a.pos) == 3 && a.pos[0] == "add":
+		addr, err := ident.ParseAddress(a.pos[2])
+		if err == nil {
+			err = saveHost(a.pos[1], hostEntry{Addr: addr.String(), Via: a.rest})
+		}
+		if err != nil {
+			die(err)
+		}
+	case len(a.pos) == 2 && a.pos[0] == "rm":
+		m, err := loadHosts()
+		if err != nil {
+			die(err)
+		}
+		if _, ok := m[a.pos[1]]; !ok {
+			die(fmt.Errorf("no saved host %q", a.pos[1]))
+		}
+		delete(m, a.pos[1])
+		if err := saveFile(hostsPath(), m); err != nil {
+			die(err)
+		}
+	case len(a.pos) == 2 && (a.pos[0] == "trust" || a.pos[0] == "distrust"):
+		m, err := loadHosts()
+		h, ok := m[a.pos[1]]
+		if err == nil && !ok {
+			err = fmt.Errorf("no saved host %q", a.pos[1])
+		}
+		if err == nil {
+			h.Trust = a.pos[0] == "trust"
+			err = saveHost(a.pos[1], h)
+		}
+		if err != nil {
+			die(err)
+		}
+	case len(a.pos) == 1 && a.pos[0] == "ls":
+		m, err := loadHosts()
+		if err != nil {
+			die(err)
+		}
+		for _, n := range hostNames() {
+			fmt.Printf("%s\t%s", n, m[n].Addr)
+			if len(m[n].Via) > 0 {
+				fmt.Printf("\tvia %s", strings.Join(m[n].Via, " "))
+			}
+			if m[n].Trust {
+				fmt.Print("\ttrusted")
+			}
+			fmt.Println()
+		}
+	default:
+		die(errors.New("usage: axs host add NAME ADDRESS | axs host rm|trust|distrust NAME | axs host ls"))
+	}
+}
+
+func capFlags(fs *flag.FlagSet) func() wire.Caps {
+	var ops, execs, paths, nets list
+	fs.Var(&ops, "op", "")
+	fs.Var(&execs, "exec", "")
+	fs.Var(&paths, "path", "")
+	fs.Var(&nets, "net", "")
+	return func() wire.Caps {
+		c := wire.Caps{Ops: ops}
+		for _, n := range nets {
+			if _, _, err := net.SplitHostPort(n); err != nil {
+				die(fmt.Errorf("--net %q must be HOST:PORT; either part may be *", n))
+			}
+			c.Net = append(c.Net, n)
+		}
+		for _, e := range execs {
+			f := strings.Fields(e)
+			if len(f) == 0 {
+				die(errors.New("--exec needs a command"))
+			}
+			c.Exec = append(c.Exec, f)
+		}
+		for _, p := range paths {
+			if !filepath.IsAbs(p) {
+				die(fmt.Errorf("--path %q must be absolute", p))
+			}
+			c.Paths = append(c.Paths, filepath.Clean(p))
+		}
+		if len(ops) == 0 {
+			// Naming one kind of thing should not grant the others.
+			if len(execs) > 0 {
+				c.Ops = append(c.Ops, "exec")
+			}
+			if len(paths) > 0 {
+				c.Ops = append(c.Ops, "fs.read", "fs.write")
+			}
+			if len(nets) > 0 {
+				c.Ops = append(c.Ops, "net")
+			}
+			if len(c.Ops) == 0 {
+				c.Ops = []string{"*"}
+			}
+		}
+		for _, o := range c.Ops {
+			if o != "*" && o != "exec" && o != "fs.read" && o != "fs.write" && o != "net" {
+				die(fmt.Errorf("unknown op %q; use *, exec, fs.read, fs.write or net", o))
+			}
+		}
+		if len(c.Paths) > 0 && len(c.Exec) == 0 && c.AllowsOp("exec") {
+			fmt.Fprintln(os.Stderr, "axs: warning: unrestricted exec can reach any path; --path will not contain it")
+		}
+		return c
+	}
+}
+
+func cmdGrant(fs *flag.FlagSet, in []string) {
+	caps := capFlags(fs)
+	ttl := fs.Duration("ttl", time.Hour, "")
+	a := parse(fs, in)
+	a.need(2, "grant HOST KEY --ttl 1h [--op ..] [--exec ..] [--path ..]")
+	h, _, err := lookup(a.pos[0])
+	if err != nil {
+		die(err)
+	}
+	if _, err := ident.Parse(a.pos[1]); err != nil {
+		die(err)
+	}
+	tok, err := ident.SignGrant(identity(), ident.Grant{Sub: a.pos[1], Aud: h.Key,
+		Exp: time.Now().Add(*ttl).Unix(), Caps: caps()})
+	if err != nil {
+		die(err)
+	}
+	fmt.Println(tok)
+}
+
+func stateDir() string { return filepath.Join(home(), "server") }
+
+func cmdAuthorize(cmd string, fs *flag.FlagSet, in []string) {
+	caps := capFlags(fs)
+	name := fs.String("name", "", "")
+	ttl := fs.Duration("ttl", 0, "")
+	delegate := fs.Bool("delegate", false, "")
+	a := parse(fs, in)
+	a.need(1, cmd+" KEY")
+	key := a.pos[0]
+	if _, err := ident.Parse(key); err != nil {
+		die(err)
+	}
+	path := filepath.Join(stateDir(), "authorized.json")
+	f, err := server.LoadAuth(path)
+	if err != nil {
+		die(err)
+	}
+	keep := []server.AuthEntry{}
+	for _, e := range f.Keys {
+		if e.Key != key {
+			keep = append(keep, e)
+		}
+	}
+	found := len(keep) < len(f.Keys)
+	if cmd == "revoke" {
+		if !found {
+			die(errors.New("that key is not authorized"))
+		}
+	} else {
+		e := server.AuthEntry{Key: key, Name: *name, Caps: caps(), Delegate: *delegate}
+		if *ttl > 0 {
+			e.Expires = time.Now().Add(*ttl).Unix()
+		}
+		keep = append(keep, e)
+	}
+	if err := saveFile(path, server.AuthFile{Keys: keep}); err != nil {
+		die(err)
+	}
+}

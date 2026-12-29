@@ -1,0 +1,247 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jjalangtry/axs/internal/ident"
+	"github.com/jjalangtry/axs/internal/wire"
+)
+
+// Releases is where axs up finds binaries for other systems. Release builds set
+// it. AXS_RELEASES overrides it.
+var Releases = ""
+
+func listening(listen string) bool {
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	nc, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), time.Second)
+	if err == nil {
+		nc.Close()
+	}
+	return err == nil
+}
+
+func waitListening(listen string) error {
+	for range 100 {
+		if listening(listen) {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return errors.New("the service was installed but is not answering; see axs service status")
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// cmdUp installs and starts the server on a machine reachable by ssh, trusts
+// this machine's key there, and saves the host. ssh's own authentication vouches
+// for the host key, so nothing is trusted on first use.
+func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
+	name := fs.String("name", "", "")
+	port := fs.Int("port", wire.DefaultPort, "")
+	dist := fs.String("dist", os.Getenv("AXS_DIST"), "")
+	viaSSH := fs.Bool("via-ssh", false, "") // never open a port
+	force := fs.Bool("force", false, "")
+	a := parse(fs, in)
+	a.need(1, "up [USER@]HOST [-- SSH OPTIONS]")
+	target := a.pos[0]
+	if strings.HasPrefix(target, "-") {
+		die(errors.New("the host name may not start with -"))
+	}
+	if *name == "" {
+		_, h, ok := strings.Cut(target, "@")
+		if !ok {
+			h = target
+		}
+		*name = h
+	}
+	ssh := append(append([]string{"ssh"}, a.rest...), target)
+	say := func(f string, v ...any) { fmt.Fprintf(os.Stderr, f+"\n", v...) }
+	remote := func(stdin io.Reader, script string) (string, error) {
+		cmd := exec.CommandContext(ctx, ssh[0], append(ssh[1:], "exec sh -c "+shellQuote(script))...)
+		cmd.Stdin, cmd.Stderr = stdin, os.Stderr
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+
+	say("Looking at %s over ssh.", target)
+	out, err := remote(nil, `uname -s; uname -m; "$HOME/.axs/bin/axs" version 2>/dev/null || echo none`)
+	f := strings.Split(out, "\n")
+	if err != nil || len(f) < 3 {
+		die(fmt.Errorf("could not run a command on %s with ssh; if it is a Windows machine, install axs there and run axs service install (%v)", target, err))
+	}
+	goos, arch := strings.ToLower(f[0]), map[string]string{"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[f[1]]
+	if goos != "linux" && goos != "darwin" || arch == "" {
+		die(fmt.Errorf("no axs build for %s %s", f[0], f[1]))
+	}
+	listen := ":" + strconv.Itoa(*port)
+	if *viaSSH {
+		listen = "127.0.0.1" + listen
+	}
+	me, _ := os.Hostname()
+	me = strings.Map(func(r rune) rune {
+		if r < 0x21 || r > 0x7e || strings.ContainsRune(`'"\$`+"`", r) {
+			return '-'
+		}
+		return r
+	}, me)
+	// This key gets full access, so it could allow itself to lend anyway.
+	setup := fmt.Sprintf(`"$d/axs" authorize %s --name %s --delegate && "$d/axs" service install --listen %s >&2 && "$d/axs" address --listen %s`,
+		shellQuote(identity().Pub), shellQuote(me), shellQuote(listen), shellQuote(listen))
+	var body io.Reader
+	script := `set -e; d="$HOME/.axs/bin"; `
+	if f[2] == wire.Software && !*force {
+		say("It already has %s.", f[2])
+		// Restarting would end terminals that are open there.
+		setup = strings.Replace(setup, "service install", "service install --keep", 1)
+	} else {
+		b, err := binaryFor(ctx, goos, arch, *dist)
+		if err != nil {
+			die(err)
+		}
+		say("Sending axs for %s %s, %.1f MB.", goos, arch, float64(len(b))/1e6)
+		body = bytes.NewReader(b)
+		script += `umask 077; mkdir -p "$d"; cat > "$d/.new"; chmod 755 "$d/.new"; mv -f "$d/.new" "$d/axs"; `
+	}
+	out, err = remote(body, script+setup)
+	if err != nil {
+		die(fmt.Errorf("setup on %s failed: %w", target, err))
+	}
+	lines := strings.Split(out, "\n")
+	addr, err := ident.ParseAddress(lines[len(lines)-1])
+	if err != nil {
+		die(fmt.Errorf("unexpected answer from %s: %q", target, out))
+	}
+	// Use the address ssh used. The host's own idea of its name may not resolve here.
+	at := sshHostname(ctx, ssh)
+	addr.Addr = net.JoinHostPort(at, strconv.Itoa(*port))
+
+	h := hostEntry{Addr: addr.String(), SSH: ssh[1:]}
+	try := func(h hostEntry, limit time.Duration) (time.Duration, string, error) {
+		ctx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		c := dialEntry(addr, h)
+		defer c.Close()
+		var i wire.Info
+		t0 := time.Now()
+		err := c.Call(ctx, "info", struct{}{}, 0, nil, &i, nil)
+		proto := ""
+		if conn := c.Conn(); conn != nil {
+			proto = conn.Proto()
+		}
+		return time.Since(t0), proto, err
+	}
+	var proto string
+	if !*viaSSH {
+		_, proto, err = try(h, 6*time.Second)
+	}
+	if *viaSSH || err != nil {
+		if err != nil {
+			say("Port %d is not reachable from here, so axs will go through ssh.", *port)
+			say("Open it for UDP and TCP to connect faster: a new connection now has to start ssh first.")
+		}
+		h.Via = append(append([]string{}, ssh...), `exec "$HOME/.axs/bin/axs" pipe`)
+		if _, proto, err = try(h, 25*time.Second); err != nil {
+			die(err)
+		}
+		proto = "ssh"
+	}
+	if err := saveHost(*name, h); err != nil {
+		die(err)
+	}
+	took, _, err := try(h, 25*time.Second)
+	if err != nil {
+		die(err)
+	}
+	say("Ready over %s. A new connection and one request took %d ms.", map[string]string{"quic": "QUIC", "tcp": "TCP", "ssh": "ssh"}[proto], took.Milliseconds())
+	say("\n  axs %s              open a terminal\n  axs %s uptime       run a command\n  axs race %s         compare with ssh", *name, *name, *name)
+}
+
+func sshHostname(ctx context.Context, ssh []string) string {
+	out, _ := exec.CommandContext(ctx, ssh[0], append([]string{"-G"}, ssh[1:]...)...).Output()
+	for _, l := range strings.Split(string(out), "\n") {
+		if h, ok := strings.CutPrefix(strings.TrimSpace(l), "hostname "); ok {
+			return h
+		}
+	}
+	t := ssh[len(ssh)-1]
+	if _, h, ok := strings.Cut(t, "@"); ok {
+		return h
+	}
+	return t
+}
+
+// binaryFor finds axs for another system: this program itself, a folder of
+// builds, or a release checked against its published hash.
+func binaryFor(ctx context.Context, goos, arch, dist string) ([]byte, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	if goos == runtime.GOOS && arch == runtime.GOARCH {
+		return os.ReadFile(exe)
+	}
+	name := "axs-" + goos + "-" + arch
+	for _, d := range []string{dist, filepath.Dir(exe), filepath.Join(home(), "dist")} {
+		if d != "" {
+			if b, err := os.ReadFile(filepath.Join(d, name)); err == nil {
+				return b, nil
+			}
+		}
+	}
+	base := os.Getenv("AXS_RELEASES")
+	if base == "" {
+		base = Releases
+	}
+	if base == "" {
+		return nil, fmt.Errorf("this build has no axs for %s %s; put %s in a folder and pass --dist FOLDER", goos, arch, name)
+	}
+	get := func(u string) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+		if err != nil {
+			return nil, err
+		}
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Body.Close()
+		if r.StatusCode != 200 {
+			return nil, fmt.Errorf("%s: %s", u, r.Status)
+		}
+		return io.ReadAll(io.LimitReader(r.Body, 200<<20))
+	}
+	sums, err := get(base + "/SHA256SUMS")
+	if err != nil {
+		return nil, err
+	}
+	b, err := get(base + "/" + name)
+	if err != nil {
+		return nil, err
+	}
+	h := sha256.Sum256(b)
+	for _, l := range strings.Split(string(sums), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && f[0] == hex.EncodeToString(h[:]) {
+			return b, nil
+		}
+	}
+	return nil, fmt.Errorf("%s does not match SHA256SUMS", name)
+}

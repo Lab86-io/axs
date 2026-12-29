@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>axs: a remote shell that outlives your Wi-Fi</title>
+<meta name="description" content="A new remote shell for people and agents. Typing appears at once, programs survive a lost connection, and one file runs on Linux, macOS and Windows.">
+<meta property="og:title" content="Your shell should outlive your Wi-Fi">
+<meta property="og:description" content="axs is a new remote shell for people and agents, on Linux, macOS and Windows.">
+<meta property="og:image" content="og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/as-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+
+<header class="bar">
+  <a class="mark" href="#top">axs</a>
+  <nav><a href="#measured">Measurements</a> <a href="#agents">Agents</a> <a href="spec.html">Specification</a> <a href="readme.html">Manual</a></nav>
+</header>
+
+<main id="top">
+<section class="open">
+  <h1>Your shell should outlive your Wi-Fi.</h1>
+  <p class="lead">axs is a new remote shell for people and agents. What you type appears at once, and what you started keeps running when the connection drops. It is one file, for Linux, macOS and Windows.</p>
+</section>
+
+<section class="demo" aria-label="ssh and axs on the same bad connection">
+  <div class="panes">
+    <figure><figcaption>ssh</figcaption><div class="term" id="ssh"></div></figure>
+    <figure><figcaption>axs</figcaption><div class="term" id="axs"></div></figure>
+  </div>
+  <svg id="chart" role="img" aria-label="Round-trip times along the recording, with a gap where the network was gone"></svg>
+  <p id="about"></p>
+  <form id="try" autocomplete="off">
+    <label for="keys">Type here. Both get the same keys.</label>
+    <input id="keys" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="echo hello">
+    <button type="button" id="cut">Cut the network</button>
+    <button type="button" id="again">Play the recording</button>
+  </form>
+  <noscript><p>In this recording, the network disappears for 6 seconds. axs shows the running program again 0.34 seconds after it returns. ssh takes 4.9 seconds.</p></noscript>
+</section>
+
+<section class="get" id="install">
+  <h2>Install it, then point it at a machine you can already reach</h2>
+  <dl>
+    <dt>Linux and macOS</dt><dd><code>curl -fsSL https://github.com/jjalangtry/axs/releases/latest/download/install.sh | sh</code></dd>
+    <dt>Windows</dt><dd><code>irm https://github.com/jjalangtry/axs/releases/latest/download/install.ps1 | iex</code></dd>
+    <dt>Set up a machine over your ssh login</dt><dd><code>axs up you@robot</code></dd>
+    <dt>Open a terminal on it</dt><dd><code>axs robot</code></dd>
+  </dl>
+  <p>No root, no certificates, no configuration file. If port 7422 is closed, axs travels inside ssh instead.</p>
+</section>
+
+<section class="when">
+  <h2>What happens when</h2>
+  <dl>
+    <dt>the connection drops</dt>
+    <dd>Terminals, commands and forwarded ports wait on the machine and continue by themselves. You can also pick a terminal up from another computer.</dd>
+    <dt>a packet gets lost</dt>
+    <dd>Nothing queues behind it. Your letters are already on the screen, and the next picture of the terminal replaces the one that went missing.</dd>
+    <dt>a program repaints all the time</dt>
+    <dd>You get the newest screen, never the backlog. Ctrl-C works while output floods past.</dd>
+    <dt>you scroll up</dt>
+    <dd>The lines are in your own terminal, where you expect them. You do not need tmux for that.</dd>
+    <dt>you paste a screenshot</dt>
+    <dd>Ctrl-V copies it to the machine and types its path, so an agent over there can look at it.</dd>
+    <dt>a program has something to show</dt>
+    <dd><code>axs show report.html</code> opens it in your browser. It asks you first.</dd>
+    <dt>a server starts over there</dt>
+    <dd><code>axs forward robot --auto</code> makes every port it opens reachable from here.</dd>
+    <dt>you only have your phone</dt>
+    <dd><code>axs ui --qr</code> puts all your machines and terminals on one page.</dd>
+    <dt>a firewall blocks UDP</dt>
+    <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
+  </dl>
+</section>
+
+<section class="measured" id="measured">
+  <h2>Measured against ssh and mosh</h2>
+  <p>All three ran in the same container over the same emulated network. Shorter is better everywhere.</p>
+  <div class="charts">
+    <table>
+      <caption>Run one command <span>at a 100 ms round trip</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:1166;--m:1166"><i></i>1,166 ms</td></tr>
+      <tr class="ssh"><th>ssh, already open</th><td style="--v:204;--m:1166"><i></i>204 ms</td></tr>
+      <tr class="axs"><th>axs, first time</th><td style="--v:205;--m:1166"><i></i>205 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:104;--m:1166"><i></i>104 ms</td></tr>
+    </table>
+    <table>
+      <caption>See the letter you typed <span>with 5% of packets lost</span></caption>
+      <tr class="ssh"><th>ssh, middle</th><td style="--v:176;--m:470"><i></i>176 ms</td></tr>
+      <tr class="ssh"><th>ssh, worst</th><td style="--v:470;--m:470"><i></i>470 ms</td></tr>
+      <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:470"><i></i>1 ms</td></tr>
+      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:470"><i></i>1 ms</td></tr>
+    </table>
+    <table>
+      <caption>Come back <span>after 20 seconds without a network</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:14137;--m:14137"><i></i>14.1 s</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2064;--m:14137"><i></i>2.1 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:274;--m:14137"><i></i>0.3 s</td></tr>
+    </table>
+    <table>
+      <caption>Stop a program that floods the screen <span>at 10 Mbit/s</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:855;--m:855"><i></i>855 ms</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:64;--m:855"><i></i>64 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:72;--m:855"><i></i>72 ms</td></tr>
+    </table>
+    <table>
+      <caption>Come back <span>after 5 seconds without a network</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:3612;--m:3612"><i></i>3.6 s</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:70;--m:3612"><i></i>0.07 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:259;--m:3612"><i></i>0.26 s</td></tr>
+    </table>
+    <table>
+      <caption>Data used per second <span>by 12 lines that repaint ten times a second</span></caption>
+      <tr class="ssh"><th>ssh</th><td style="--v:10.6;--m:10.6"><i></i>10.6 kB</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.6"><i></i>2.0 kB</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.6"><i></i>3.0 kB</td></tr>
+    </table>
+  </div>
+  <p>Mosh had the good ideas about typing and screens in 2012, and it still wins the last three. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
+  <p>On a fast local network you will not notice a difference from ssh. To see your own numbers, run <code>axs race robot</code>.</p>
+</section>
+
+<section class="agents" id="agents">
+  <h2>An agent never has to guess</h2>
+  <div>
+    <p>When ssh fails, an agent cannot tell whether the command ran. It guesses, and sometimes it deploys twice.</p>
+    <p>Every axs error says whether the thing happened and whether to try again. Send the same id twice and the command still runs once. Arguments arrive exactly as given, so nothing needs quoting, and long output comes back trimmed in the middle, with a way to read the rest.</p>
+    <p>Connect an agent that speaks MCP:</p>
+    <pre><code>claude mcp add axs -- axs mcp</code></pre>
+    <p>Or lend it less than you have, for an hour:</p>
+    <pre><code>axs grant robot ed25519:… --ttl 1h --exec "git status"</code></pre>
+  </div>
+<pre class="json"><code>$ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
+{"error": {
+  "code": "connection_lost",
+  "message": "…",
+  "executed": "unknown",
+  "retry": "same_id"
+}}
+
+$ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
+{
+  "state": "exited",
+  "exit_code": 0,
+  "duration_ms": 41873,
+  "replayed": true,
+  "stdout": { "size": 5120, "data": "…" }
+}</code></pre>
+</section>
+
+<section class="shoal">
+  <h2>Read this before you trust it</h2>
+  <ul>
+    <li><b>Nobody outside the project has audited it.</b> The encryption is standard TLS 1.3 and QUIC. Everything around it is new. Run it on a private network, next to ssh.</li>
+    <li>The address of a machine contains its key. axs never asks you to accept an unknown one.</li>
+    <li>A machine you connect to can only change what your terminal displays. It cannot send control codes, and it has to ask before it opens anything on your side.</li>
+    <li>The Windows version passes its tests under Wine, but nobody has run it on a real Windows machine yet.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Read the <a href="spec.html">specification</a>, check a decoder of your own against the <a href="conformance/README.html">test vectors</a>, <a href="security.html">report a security problem</a>, or take the <a href="https://github.com/jjalangtry/axs">source</a>.</p>
+</footer>
+<script src="site.js"></script>
+</html>

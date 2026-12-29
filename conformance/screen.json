@@ -1,0 +1,1457 @@
+{
+ "frames": [
+  {
+   "session": 0,
+   "seq": 1,
+   "base": 0,
+   "change": "001805000200000000080006010000fea5f111000080010d68747470733a2f2f652e782f32046c696e6b0806020201dfdac11000008001000204f09f9a800001017806020002fea5f111000080010d68747470733a2f2f652e782f31046c696e6b0003fea5f111000080010002c3a9",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "link\n\n\n🚀x\nlinké",
+   "cells": "07e927ef39f5da9005e8e6dd46c008ccfc1567b775ee6a1e635b4fdeed3ea12c"
+  },
+  {
+   "session": 0,
+   "seq": 2,
+   "base": 0,
+   "change": "001805060000000000080006020200fea5f11100008601000204f09f9a800000017810",
+   "cursor": [
+    3,
+    0
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "🚀x\n\n\n\n",
+   "cells": "fa33c0d1c9b2784ea111482340a2bfbd093d4312b091363627e824bcf009369c"
+  },
+  {
+   "session": 0,
+   "seq": 3,
+   "base": 0,
+   "change": "00180504060000000009010973657373696f6e20300806010000add5b51000008601000220200601000002202004",
+   "cursor": [
+    2,
+    3
+   ],
+   "title": "session 0",
+   "modes": 0,
+   "text": "\n\n\n\n",
+   "cells": "5252105d83cf2f9f9ffe97d388ef5540369af2b7fc66539490061d071a09a3d3"
+  },
+  {
+   "session": 0,
+   "seq": 4,
+   "base": 2,
+   "change": "0018050a001000000001010973657373696f6e203006020000b2dee81081808008008601000568656c6c6f0101008180800800000013012006010101180120060101011801200601010118012006010101180120",
+   "cursor": [
+    5,
+    0
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "hello\n\n\n\n",
+   "cells": "3e91c1045ab3987ecbd36345eb75695e7bd992d98833a9488ffebd2a19f5fc26"
+  },
+  {
+   "session": 0,
+   "seq": 5,
+   "base": 3,
+   "change": "001805000013000000000008090004",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "\n\n\n\n",
+   "cells": "f822e388bc777da52ee4dbd1306bc40a5d3782fd67ce26231492e8871989feb4"
+  },
+  {
+   "session": 0,
+   "seq": 6,
+   "base": 3,
+   "change": "00180508001300000000000602010083808008818080080001000403e294800101008180800800000014012006040102008580800800000004012002000204f09f9a80000001780102110120060101021801200601010218012006010102180120",
+   "cursor": [
+    4,
+    0
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "────\n    🚀x\n\n\n",
+   "cells": "2ac6e684507b23e18fb954337f5cc0cbb4f01e0908e3c1da87940167ceb1b123"
+  },
+  {
+   "session": 0,
+   "seq": 7,
+   "base": 6,
+   "change": "001805000013000000000004060245000081808008000000040120080197a9a3128180800800010d68747470733a2f2f652e782f30016c06030100080120000297a9a31281808008000100026f6b01000e01200601010018012006010100180120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "────\n    🚀x                l\n        ok\n\n",
+   "cells": "fad1a8cc0e4252c9f681e6df91f0aec143e0490d9201f5aa0ff02ce8ccc86bcb"
+  },
+  {
+   "session": 0,
+   "seq": 8,
+   "base": 7,
+   "change": "0018050a0413000000000008090304",
+   "cursor": [
+    5,
+    2
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "────\n    🚀x                l\n\n\n",
+   "cells": "008410ab57f0e46eb702cfb0c489674a142ae2cedc1ad2ff2ad156204038d14b"
+  },
+  {
+   "session": 0,
+   "seq": 9,
+   "base": 8,
+   "change": "00180508001300000000000602000087808008858080080081010d68747470733a2f2f652e782f31046c696e6b4c00016c0601000003696e6b0601010100858080080000001801200601010118012006010101180120",
+   "cursor": [
+    4,
+    0
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "link                   l\nink 🚀x                l\n\n\n",
+   "cells": "07dec22b5def01d1d291695356c208785a2805e05484fdad482b2f04cb8e8429"
+  },
+  {
+   "session": 0,
+   "seq": 10,
+   "base": 7,
+   "change": "00180512001300000000000603000087808008858080080081010d68747470733a2f2f652e782f31046c696e6b00018780800885808008008101000568656c6c6f3800016c0601000003696e6b0601010200858080080000001801200601010218012006010102180120",
+   "cursor": [
+    9,
+    0
+   ],
+   "title": "session 0",
+   "modes": 19,
+   "text": "linkhello              l\nink 🚀x                l\n\n\n",
+   "cells": "676e978e9e16d9cababc4713862b35e55ee606de213ea549488832090fd7e2aa"
+  },
+  {
+   "session": 0,
+   "seq": 11,
+   "base": 10,
+   "change": "001805000012000000020006010100000000000018012006010100180120060101001801200601010018012006010100180120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "\n\n\n\n",
+   "cells": "f822e388bc777da52ee4dbd1306bc40a5d3782fd67ce26231492e8871989feb4"
+  },
+  {
+   "session": 0,
+   "seq": 12,
+   "base": 11,
+   "change": "0018050008120000000000040601010000828080080000000401200406014101b1ead81782808008008701000403e2948004",
+   "cursor": [
+    0,
+    4
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "\n\n\n                ────\n",
+   "cells": "e4d89de0e255f34a05acadbfd7f81abc6c127cc77fa44a92e83a29decad4b255"
+  },
+  {
+   "session": 0,
+   "seq": 13,
+   "base": 11,
+   "change": "001805240010000000030006010100008280800800000018012006010100180120060101001801200601010018012006010100180120",
+   "cursor": [
+    18,
+    0
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "\n\n\n\n",
+   "cells": "1b993d8cdea9656d7cb84af46acf8dcbf8828d54ccf0e4754a0a4ce91f4ed3ea"
+  },
+  {
+   "session": 0,
+   "seq": 14,
+   "base": 13,
+   "change": "001f073602100000000000040604010000828080080000001701200001cab8b411828080080087010003e2948001000401200002858080088280800800870100016f060402020203e6bca202020203e5ad9702020203e3818b02020203e381aa10",
+   "cursor": [
+    27,
+    1
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "\n                       ─    o\n漢字かな\n\n\n\n",
+   "cells": "e239955bb241df2d7bc1f0363c8bff7d9e7d27432f5fcb10a78e772cadc4b753"
+  },
+  {
+   "session": 0,
+   "seq": 15,
+   "base": 13,
+   "change": "001f0700001000000001000601010000858080080000001f0120060101001f012006020001000000000005c3bc6ec3af01001c0120060101001f0120060101001f01200605000001200002858080088280800800870100012002020203e5ad9702020203e3818b02020203e381aa04",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "\n\nünï\n\n\n  字かな\n",
+   "cells": "01fc3fbac5520244b92783d8209ec51b341b2401a1ea7f4868e3158b9ea27e99"
+  },
+  {
+   "session": 0,
+   "seq": 16,
+   "base": 15,
+   "change": "001f07000610000000020006020000bd90e3150000810200026f6b000100000000000568656c6c6f04050605060c",
+   "cursor": [
+    0,
+    3
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "okhello\n\n\n\n\n  字かな\n",
+   "cells": "bae11d5ae40d7dede8c1da289226e554273ca2f35d4c1d52226dca1c6ccfcc2e"
+  },
+  {
+   "session": 0,
+   "seq": 17,
+   "base": 15,
+   "change": "001f07000c10000000020006020000bd90e3150000810200026f6b000100000000000568656c6c6f040506050605060506060102010212f09f91a9e2808df09f91a9e2808df09f91a7",
+   "cursor": [
+    0,
+    6
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "okhello\n\n\n\n\n\n👩‍👩‍👧",
+   "cells": "8184218b09d1b1fdb1e84b29057f76abc98f8653a2df5e7fa41df00b82ddfa81"
+  },
+  {
+   "session": 0,
+   "seq": 18,
+   "base": 15,
+   "change": "001f07000010000000020006020000bd90e3150000810200026f6b000100000000000568656c6c6f040506050605060506060102010212f09f91a9e2808df09f91a9e2808df09f91a7",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "okhello\n\n\n\n\n\n👩‍👩‍👧",
+   "cells": "8184218b09d1b1fdb1e84b29057f76abc98f8653a2df5e7fa41df00b82ddfa81"
+  },
+  {
+   "session": 0,
+   "seq": 19,
+   "base": 17,
+   "change": "001f0730081200000000001102080502",
+   "cursor": [
+    24,
+    4
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "\n\n\n\n\n\n",
+   "cells": "88fdc4d28b14e282adfc86ccdc86b11db0788156e12a15f18f3634f8ab50e184"
+  },
+  {
+   "session": 0,
+   "seq": 20,
+   "base": 19,
+   "change": "001f07100a1200000000001006016000d0dddf160000a1020d68747470733a2f2f652e782f30046c696e6b06030001d0dddf160000a10200026f6b02010212f09f91a9e2808df09f91a9e2808df09f91a70002cff3e4120000a1020d68747470733a2f2f652e782f32046c696e6b04",
+   "cursor": [
+    8,
+    5
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "\n\n\n\n                        link\nok👩‍👩‍👧link\n",
+   "cells": "2fc0865d4bfb69d86bc67585dd24f2d2553b59598dff23ff926ec6dc47259f2c"
+  },
+  {
+   "session": 0,
+   "seq": 21,
+   "base": 18,
+   "change": "014c8b310e01511445efbdf3ff37058d84d2fc1518b5fd48c808125328bf44282c404d4762073a4b11d6212f53f092939397f35ed152bb0b9b1080434ab981b3a0e755b400659fc74554f6be9f4cafedb1d18dec337a0552d8d91f5030dafa2747f51891ed53ca0da033adebd57a5c9693e1a61cb9f96c51d1a169f08cf0bf5b701904cf8a6ec0f81d00",
+   "cursor": [
+    1,
+    6
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "é漢字かな\n\n\n\n\n                     link     o\nk",
+   "cells": "92cfecbbbb96d65e6f2b7c2dc3f551c4625f9cd7947df4faf255f56fcc62a470"
+  },
+  {
+   "session": 0,
+   "seq": 22,
+   "base": 20,
+   "change": "019267e7e11162000136560686f686060e106658c8c4c0747825132348828189f9d99e454c8c4ccc4fd74e07518f1bbb21d42a16364646268616900e060679460510178962616412655460606e6b68e000610606de8c929282622b7dfd54bd0a7d03969cccbc6c461606881c032ba302032b422d03633e1b13231bd8510c0c0cec8c0a8c2c128c0a800100",
+   "cursor": [
+    6,
+    6
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "é漢字かな\n\n\n\n\n                     link     o\n",
+   "cells": "bf544731cea400a378ec13b27eeffaa2217af1919c1b1759cbef64875de39f98"
+  },
+  {
+   "session": 0,
+   "seq": 23,
+   "base": 21,
+   "change": "001f07000612000000000006020000858080088680800800000d68747470733a2f2f652e782f30046c696e6b010100868080080000001b0120060101011f0120060101011f0120060200020000000000012001011e0120060101011f0120060101011f0120060101011f0120",
+   "cursor": [
+    0,
+    3
+   ],
+   "title": "session 0",
+   "modes": 18,
+   "text": "link\n\n\n\n\n\n",
+   "cells": "23d3050fb6786f1e4dd79ef382afd3720c87bc921743ba7146513b7440dd7f9a"
+  },
+  {
+   "session": 0,
+   "seq": 24,
+   "base": 22,
+   "change": "001f07000010000000000006030000bd90e3150000810200026f6b000100000000000568656c6c6f01020085808008000000180120060101021f01200501050105010501060202010212f09f91a9e2808df09f91a9e2808df09f91a701011d0120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 0",
+   "modes": 16,
+   "text": "okhello\n\n\n\n\n\n👩‍👩‍👧",
+   "cells": "8184218b09d1b1fdb1e84b29057f76abc98f8653a2df5e7fa41df00b82ddfa81"
+  },
+  {
+   "session": 1,
+   "seq": 1,
+   "base": 0,
+   "change": "002408000000000000020006010100008180800800000024012006010100240120060101002401200601010024012006010100240120060101002401200601010024012006010100240120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n",
+   "cells": "a6a872216d9be103b93513c23e6d550f7a955bf4fb2fdc2cb846095848873d50"
+  },
+  {
+   "session": 1,
+   "seq": 2,
+   "base": 1,
+   "change": "0024080000000000000000060101008280800881808008008301000403e294801c",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "────\n\n\n\n\n\n\n",
+   "cells": "8b19e4675a17edf8ec9d0f2935919a2fe423d1b224286a6223804bb502b32fca"
+  },
+  {
+   "session": 1,
+   "seq": 3,
+   "base": 2,
+   "change": "00240800080000000000010973657373696f6e2031060101000086808008000000240120060201000401200001bcef9f13868080080087030002c3a918",
+   "cursor": [
+    0,
+    4
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "\n    é\n\n\n\n\n\n",
+   "cells": "beee677a912a41c0c72adb58fe52736b0b3a678773365edd2f8bbdaaf00dda6c"
+  },
+  {
+   "session": 1,
+   "seq": 4,
+   "base": 2,
+   "change": "00240800020000000002010973657373696f6e2031060200008380800885808008000000026f6b0101008580800800000022012006010101240120060101012401200601010124012006010101240120060101012401200601010124012006010101240120",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "ok\n\n\n\n\n\n\n",
+   "cells": "d0813bd93fd5b4b9f684e0ae4a68048948a20756564f6c69bc0127a8ae7b98d9"
+  },
+  {
+   "session": 1,
+   "seq": 5,
+   "base": 3,
+   "change": "0024081e08000000000400040500050005000500050005000500",
+   "cursor": [
+    15,
+    4
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n",
+   "cells": "706320bfe6350acf6a4e0979c6a89195723fe1aad615a9f32d54e4062e981d54"
+  },
+  {
+   "session": 1,
+   "seq": 6,
+   "base": 5,
+   "change": "0152e110e06100031636460686bfbda7c5db1a1a38181878334a4a0a8aadf4f553f52af48d587232f3b2d998181838400c10666444a86560617e34a581858d9191e9c7e15528826c8c0ccc083114430d21863232b034363470b44334b166a4e6e4e4b3000600",
+   "cursor": [
+    8,
+    6
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "\nlink\nlinklink────\n\n────\nlink\nhello\n",
+   "cells": "a8c931b4ac3d65af426c1efeeae434ede729251e6443f93fbf0f6bfeefcccf88"
+  },
+  {
+   "session": 1,
+   "seq": 7,
+   "base": 4,
+   "change": "002408380600000000060006010100008780800800000024012006010100240120060101002401200601010024012006010100240120060101002401200601010024012006010100240120",
+   "cursor": [
+    28,
+    3
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n",
+   "cells": "a8b3da834aa1d14514411ebe2c9e93d89615e725108ef2c8b71dab3e9e82530f"
+  },
+  {
+   "session": 1,
+   "seq": 8,
+   "base": 7,
+   "change": "002408020a00000000010006010100008280800800000024012006010100240120060101002401200601010024012006010100240120060101002401200601010024012006010100240120",
+   "cursor": [
+    1,
+    5
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n",
+   "cells": "4438735b4586ec6fcb32cf443b97de643cff4bc2fb5a6d3efb0f0336e9d8581c"
+  },
+  {
+   "session": 1,
+   "seq": 9,
+   "base": 6,
+   "change": "0152e1606362606060606560636364686868e0686f68e06068606460617e34a581919101cc676090605460626062f9307f5603030373c5e1954c0c4c421fe64f5cf9a8a117412d676060ca480519c99c9393cfc8a8c8a8c0c6c8c8a84214051800",
+   "cursor": [
+    3,
+    1
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "────                        🚀xé👩‍👩‍👧he\nllo\n\n\n\n\n\n",
+   "cells": "bb2d1232ddf56df414f4d0b06411c325b167539868985042b92fdb38df9c34cf"
+  },
+  {
+   "session": 1,
+   "seq": 10,
+   "base": 8,
+   "change": "0152e150628000363646868686068ef686060e8606460616e647531a181919c07c0606094605260626960ff36735303030571c5ec9c4c024f461fec4958f1a7a11d4720606a68c5436260606e69c9c7c46464546053646464615a228c000",
+   "cursor": [
+    17,
+    0
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "────                        🚀xé👩‍👩‍👧he\nllo\n\n\n\n\n\n",
+   "cells": "bb2d1232ddf56df414f4d0b06411c325b167539868985042b92fdb38df9c34cf"
+  },
+  {
+   "session": 1,
+   "seq": 11,
+   "base": 10,
+   "change": "00240808000000000000000602000080808008878080080080010d68747470733a2f2f652e782f32046c696e6b50018080800887808008008001000768656c6c6f6f6b1c",
+   "cursor": [
+    4,
+    0
+   ],
+   "title": "session 1",
+   "modes": 0,
+   "text": "link                    hellooké👩‍👩‍👧he\nllo\n\n\n\n\n\n",
+   "cells": "caf1b92b16040463151c4b9232ca8e46b840033a7c0915896e6ca0cea6bea2a6"
+  },
+  {
+   "session": 1,
+   "seq": 12,
+   "base": 10,
+   "change": "00240800001000000000000602000080808008878080080080010d68747470733a2f2f652e782f32046c696e6b50018080800887808008008001000768656c6c6f6f6b0c060200028180800884808008008001000568656c6c6f010300848080080000001f01200601010324012008",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 1",
+   "modes": 16,
+   "text": "link                    hellooké👩‍👩‍👧he\nllo\n\n\nhello\n\n\n",
+   "cells": "82fafef4f469fe28a5db524f7ce724705f2b26ca3fcc0a79f1a662c9af51f015"
+  },
+  {
+   "session": 1,
+   "seq": 13,
+   "base": 12,
+   "change": "002408000010000000070006010100000000000024012006010100240120060101002401200601010024012006010100240120060101002401200601010024012006010100240120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 1",
+   "modes": 16,
+   "text": "\n\n\n\n\n\n\n",
+   "cells": "c17e35e7d8dc6586ad48ce68862c7fb2fce4a0414653b2de57d53b076c3d5c47"
+  },
+  {
+   "session": 1,
+   "seq": 14,
+   "base": 12,
+   "change": "002b0a000210000000070006020200a9eac016000000000204f09f9a800000017824",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 1",
+   "modes": 16,
+   "text": "🚀x\n\n\n\n\n\n\n\n\n",
+   "cells": "47ef93dc7952885f933da672ab530de36dcda74d655e8136306409e44d9ed803"
+  },
+  {
+   "session": 1,
+   "seq": 15,
+   "base": 14,
+   "change": "002b0a0a021100000000000406010000a9eac016000000000568656c6c6f20",
+   "cursor": [
+    5,
+    1
+   ],
+   "title": "session 1",
+   "modes": 17,
+   "text": "🚀x\nhello\n\n\n\n\n\n\n\n",
+   "cells": "a90a4f04653aa3cd1c7b2302ba148da8108a966bec05845743ad4fc9cb2e7390"
+  },
+  {
+   "session": 1,
+   "seq": 16,
+   "base": 13,
+   "change": "002b0a00041100000003000406010000e6eaa816000080010d68747470733a2f2f652e782f31016b20",
+   "cursor": [
+    0,
+    2
+   ],
+   "title": "session 1",
+   "modes": 17,
+   "text": "\nk\n\n\n\n\n\n\n\n",
+   "cells": "897404c7788e793776657598e86719682f5346e3dcd631c278127f6a8456fe40"
+  },
+  {
+   "session": 1,
+   "seq": 17,
+   "base": 16,
+   "change": "002b0a00021100000000000601010000818080080000002b012006020001e4a5d01381808008008001000220200100290120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 1",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n\n\n\n",
+   "cells": "c273b6ba78ea82a9d0d67623e5b92c3b50eded04d7076b8a99728b7fff720715"
+  },
+  {
+   "session": 1,
+   "seq": 18,
+   "base": 17,
+   "change": "002b0a00001100000004000601010000000000002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120060101002b0120",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 1",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n\n\n\n",
+   "cells": "d3072772d4e321f810467091851ba0c1e1be1edb8cc8f5d40108618be73a5aaf"
+  },
+  {
+   "session": 1,
+   "seq": 19,
+   "base": 17,
+   "change": "01d2e6e2e01166606060616063646400036d4605362606308737a3a4a4a0d84a5f3f55af42df882527332f9b91419d5101a416a28c69df816e419052a6c32b1919b490a4189958981f4d6980a847e54195a050800100",
+   "cursor": [
+    4,
+    6
+   ],
+   "title": "session 1",
+   "modes": 19,
+   "text": "\nlink\n\né\n\n────\n────\n\n\n",
+   "cells": "55fc2b5685d172f6506cdd6094fea425c873662752e900efa20cdf6627a1edef"
+  },
+  {
+   "session": 1,
+   "seq": 20,
+   "base": 17,
+   "change": "01d2e612e01166606060616063646400036d4605362606308737a3a4a4a0d84a5f3f55af42df882527332f9b91419d5101a416a28c69df816e419052a6c32b1919b490a4189958981f4d6980a86786f1989ffe5c2b02520f955446e840a1000300",
+   "cursor": [
+    8,
+    6
+   ],
+   "title": "session 1",
+   "modes": 19,
+   "text": "\nlink\n\né\n\n────\n────────\n\n\n",
+   "cells": "32b05366c065ff3ffee0afd68445a5dadd2caa990563b537da795acb9145e097"
+  },
+  {
+   "session": 1,
+   "seq": 21,
+   "base": 19,
+   "change": "002b0a1e081300000000001006013c000086808008000000022020050005000c",
+   "cursor": [
+    15,
+    4
+   ],
+   "title": "session 1",
+   "modes": 19,
+   "text": "\nlink\n\né\n\n\n\n\n\n",
+   "cells": "0024bd79ef3a985cde27e8fccd2853c37192da65e3e0d7b24785ce7cd39f90a9"
+  },
+  {
+   "session": 1,
+   "seq": 22,
+   "base": 20,
+   "change": "002b0a000a1300000000001006013c000086808008000000022020050005000c",
+   "cursor": [
+    0,
+    5
+   ],
+   "title": "session 1",
+   "modes": 19,
+   "text": "\nlink\n\né\n\n\n\n\n\n",
+   "cells": "0024bd79ef3a985cde27e8fccd2853c37192da65e3e0d7b24785ce7cd39f90a9"
+  },
+  {
+   "session": 1,
+   "seq": 23,
+   "base": 22,
+   "change": "002b0a08001300000000000602010083808008808080080022000403e2948001010080808008000000270120060101012b0120060101012b0120060101012b0120060101012b0120060101012b0120060101012b0120060101012b0120060101012b0120060101012b0120",
+   "cursor": [
+    4,
+    0
+   ],
+   "title": "session 1",
+   "modes": 19,
+   "text": "────\n\n\n\n\n\n\n\n\n",
+   "cells": "9205b24e6d5c3851b042d8b1e99aad74450968dad1e80da39a57a601f3bbc8a3"
+  },
+  {
+   "session": 1,
+   "seq": 24,
+   "base": 23,
+   "change": "01d2e69263116200013646460686c686060e0606066d4605367606c6d686060eb0881a036b466a4e4e3e132313f3b33d8b40d4d3b5d341d4e3c66e08b58a8109a19c37a3a4a4a0d84a5f3f55af42df882527332f9b91418a51818d899199a1196422038300a302238334a302c85e6d5228c000",
+   "cursor": [
+    15,
+    2
+   ],
+   "title": "session 1",
+   "modes": 18,
+   "text": "\nhello漢字かなlink\n\n\n\n\n\n\n\n",
+   "cells": "154cf92fd848d864869e6e57d11634afce575832f7ed4a54d3c922a2e909bd40"
+  },
+  {
+   "session": 2,
+   "seq": 1,
+   "base": 0,
+   "change": "00300b000600000000000006010100008380800800000030012006020001008180800800000003202020a801010320202024",
+   "cursor": [
+    0,
+    3
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n\n\n\n",
+   "cells": "f7d99fb3d5d809951226b6d6b294908866823b539415f7103dbd6277799cff59"
+  },
+  {
+   "session": 2,
+   "seq": 2,
+   "base": 0,
+   "change": "00300b00040000000004001c060101000081808008000000300120060101003001200601010030012006010100300120",
+   "cursor": [
+    0,
+    2
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "\n\n\n\n\n\n\n\n\n\n",
+   "cells": "153c37ca28d2f255d0793c73e703ae004cda10443064bc9ce8dc591f9f12756b"
+  },
+  {
+   "session": 2,
+   "seq": 3,
+   "base": 1,
+   "change": "00300b000c0000000004010973657373696f6e203211020601000000000000000668656c6c6f2008060101010081808008000000300120060101013001200601010130012006010101300120",
+   "cursor": [
+    0,
+    6
+   ],
+   "title": "session 2",
+   "modes": 0,
+   "text": "\n\n\n\nhello\n\n\n\n\n\n",
+   "cells": "9be4e51c9de946029e19535dc212a35d8e026c3194e1c7b3aff1d4295f9aef3b"
+  },
+  {
+   "session": 2,
+   "seq": 4,
+   "base": 2,
+   "change": "00300b00020000000000010973657373696f6e2032100601000000000000000668656c6c6f2018",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 2",
+   "modes": 0,
+   "text": "\n\n\n\nhello\n\n\n\n\n\n",
+   "cells": "9be4e51c9de946029e19535dc212a35d8e026c3194e1c7b3aff1d4295f9aef3b"
+  },
+  {
+   "session": 2,
+   "seq": 5,
+   "base": 2,
+   "change": "00300b46000000000002010973657373696f6e203206028201000000008301000204f09f9a800000017806020001000000000d68747470733a2f2f652e782f32046c696e6b0002000000000d68747470733a2f2f652e782f31046c696e6b141100",
+   "cursor": [
+    35,
+    0
+   ],
+   "title": "session 2",
+   "modes": 0,
+   "text": "                                🚀x\nlinklink\n\n\n\n\n\n\n\n\n",
+   "cells": "98e8dceaa800369e41c32cb3deee0b1355ba00ab91e4bc8b181c0a48c1383187"
+  },
+  {
+   "session": 2,
+   "seq": 6,
+   "base": 3,
+   "change": "00300b18041200000003000806050000000000000d68747470733a2f2f652e782f30046c696e6b020100000000000203e6bca202010203e5ad9702010203e3818b02010203e381aa0411000d00",
+   "cursor": [
+    12,
+    2
+   ],
+   "title": "session 2",
+   "modes": 18,
+   "text": "\n\nlink漢字かな\n\n\n\n\n\n\n\n",
+   "cells": "4a1f44d4007021cef087a7fc61d49edf6ffd2d397b06dfeaf67af90010c3bd3c"
+  },
+  {
+   "session": 2,
+   "seq": 7,
+   "base": 5,
+   "change": "00300b1812120000000100090206060000000000000d68747470733a2f2f652e782f30046c696e6b020100000000000203e6bca202010203e5ad9702010203e3818b02010203e381aa000106c3bc6ec3af2018060226029aeda815000001000204f09f9a800002017804",
+   "cursor": [
+    12,
+    9
+   ],
+   "title": "session 2",
+   "modes": 18,
+   "text": "\n\nlink漢字かなünï\n\n\n\n\n\n\n         🚀x\n",
+   "cells": "f261047c0332c5e1a61d1455a25536f5bde06c7d5c2d4fd0d0fc69eae7c11f04"
+  },
+  {
+   "session": 2,
+   "seq": 8,
+   "base": 6,
+   "change": "00300b00141200000000000806013000000000000006c3bc6ec3af2018060226019aeda815000001000204f09f9a800001017804",
+   "cursor": [
+    0,
+    10
+   ],
+   "title": "session 2",
+   "modes": 18,
+   "text": "\n\nlink漢字かなünï\n\n\n\n\n\n\n         🚀x\n",
+   "cells": "f261047c0332c5e1a61d1455a25536f5bde06c7d5c2d4fd0d0fc69eae7c11f04"
+  },
+  {
+   "session": 2,
+   "seq": 9,
+   "base": 6,
+   "change": "00300b04141200000000000806013000000000000006c3bc6ec3af2018060226019aeda815000001000204f09f9a800001017806010001026f6b",
+   "cursor": [
+    2,
+    10
+   ],
+   "title": "session 2",
+   "modes": 18,
+   "text": "\n\nlink漢字かなünï\n\n\n\n\n\n\n         🚀x\nok",
+   "cells": "a0fa0a57946f3218d4ba534a5a93fd71fac7a22d9c7adc96910c0c2874bc7d70"
+  },
+  {
+   "session": 2,
+   "seq": 10,
+   "base": 9,
+   "change": "00300b0002100000000100080900140900",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d099e3d9348693069519da8c4fd4857acbdf900ee1c53a3c17fefc8859781682"
+  },
+  {
+   "session": 2,
+   "seq": 11,
+   "base": 8,
+   "change": "00300b000c10000000010008050006010000000000800200026f6b0603000002c3a90101cdd4a81100008002000403e294800001022020100900",
+   "cursor": [
+    0,
+    6
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\nok\né────\n\n\n\n\n\n",
+   "cells": "70449b5a1bddfa32100034562c448d5c24549194ffc691049c5c220296e0698d"
+  },
+  {
+   "session": 2,
+   "seq": 12,
+   "base": 10,
+   "change": "00300b00141000000001002c",
+   "cursor": [
+    0,
+    10
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d099e3d9348693069519da8c4fd4857acbdf900ee1c53a3c17fefc8859781682"
+  },
+  {
+   "session": 2,
+   "seq": 13,
+   "base": 12,
+   "change": "00300b000a1000000001002c",
+   "cursor": [
+    0,
+    5
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d099e3d9348693069519da8c4fd4857acbdf900ee1c53a3c17fefc8859781682"
+  },
+  {
+   "session": 2,
+   "seq": 14,
+   "base": 11,
+   "change": "00370d00141100000007000c0602be0100cdffc4118580800800a203000204f09f9a80000006786f6b68656c06010000026c6f06010001878080088580800800a00300026f6b0c06010002cdffc4118580800800a2030d68747470733a2f2f652e782f30046c696e6b0c",
+   "cursor": [
+    0,
+    10
+   ],
+   "title": "session 2",
+   "modes": 17,
+   "text": "\n\n\n                                               🚀xokhel\nlo\nok\n\n\n\nlink\n\n\n",
+   "cells": "d3b0f1bfb49eb26e9e936b40e53ae66bc31c27c101ed98d6a38af54bf76b4e1b"
+  },
+  {
+   "session": 2,
+   "seq": 15,
+   "base": 13,
+   "change": "00370d000013000000090034",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 2",
+   "modes": 19,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "f36fa8115b28d3e466ece9e913c38ff076113150083f87d0e9f97f024e1a76c8"
+  },
+  {
+   "session": 2,
+   "seq": 16,
+   "base": 14,
+   "change": "0132e715e01064606060616063646460686d68e0606060306754007131296646c6dddd1f45c1ca163133b0303f9ad2c0c08424c49b515252506ca5af9faa57a16fc892939997cdc8a08fcb38c2146000",
+   "cursor": [
+    8,
+    4
+   ],
+   "title": "session 2",
+   "modes": 17,
+   "text": "\n\n\n\n────link\n\n\n\n\n\n\n\n",
+   "cells": "fb4812305c3ab32ff5ea0a8f1b9b9cd7948870ae6fc4b7604ca4370dc6758e51"
+  },
+  {
+   "session": 2,
+   "seq": 17,
+   "base": 16,
+   "change": "0132e715e310600001013666460686d686060e0606060e460526c6dddd1f45c1fc45cc0c4c2c1fe6cf6a606064ace06063676464617e34a581810949056f46494941b195be7eaa5e85be214b4e665e3603332e7923883c23537e360313129b992527332f5b043000",
+   "cursor": [
+    11,
+    4
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n        🚀x\n\n\n────linklinkoklinkoklink\n\n\n\n\n",
+   "cells": "43ffda9f269367b24d7d4173a6ef35b470fdc931962990dd0fd709639b78cda9"
+  },
+  {
+   "session": 2,
+   "seq": 18,
+   "base": 17,
+   "change": "00370d0000100000000000060100009e8fbe178580800800a20300026f6b14060220019e8fbe178580800800a2030d68747470733a2f2f652e782f32046c696e6b00029e8fbe178580800800a2030d68747470733a2f2f652e782f31046c696e6b18",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "ok\n\n\n\n        🚀x\n\n        linklink\n────linklinkoklinkoklink\n\n\n\n\n",
+   "cells": "61c19f8bad72427cb52da8fcd796ddc48fd83305d3efbc7b94d7b164df04a2df"
+  },
+  {
+   "session": 2,
+   "seq": 19,
+   "base": 17,
+   "change": "00370d1008100000000300100605210087a2ea108580800800a203000403e2948002000203e6bca202000203e5ad9702000203e3818b02000203e381aa080602000002c3a90101008580800800000036012014",
+   "cursor": [
+    8,
+    4
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n        ────漢字かな\n\n\né\n\n\n\n\n",
+   "cells": "f9cc334959ea1ce014f277f41bf6b857a4406fdf2db13c644c0c0aed8765df2b"
+  },
+  {
+   "session": 2,
+   "seq": 20,
+   "base": 18,
+   "change": "00370d000a1000000003000d010406052000bb8bf1158580800800a2030d68747470733a2f2f652e782f30046c696e6b020187a2ea108580800800a203000203e6bca202010203e5ad9702010203e3818b02010203e381aa0405010602000102c3a90102008580800800000036012014",
+   "cursor": [
+    0,
+    5
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "\n\n\n\n        link漢字かな\n\n\né\n\n\n\n\n",
+   "cells": "617a07bc7a21dc985c91a09925da238db63dd310a10d5768485c82bd6d46f9e5"
+  },
+  {
+   "session": 2,
+   "seq": 21,
+   "base": 18,
+   "change": "0132e765e3116460606065e06564e16464e36662d8ddfd51b4b5a181836111330313cb87f9b31a1818182b1818db1a1a38da21e2bc19252505c556fafaa97a15fa868cd94c4c48920c4ccccff62c626262627eba763a887adcd80da156313131097d983f71e5a3865e04b59c89096a0d136305233303d818060635460536260626d68cd49c9c7c466623460511c000",
+   "cursor": [
+    3,
+    6
+   ],
+   "title": "session 2",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n🚀xk漢字かな👩‍👩‍👧🚀x\nhello\n\n\n\n\n",
+   "cells": "46325724e0c40338f77c4344871d416aabd6ffc44d66cc8b628bb24595bb81d9"
+  },
+  {
+   "session": 2,
+   "seq": 22,
+   "base": 19,
+   "change": "0104c0410dc2500004d199926c7ae180833541d6deaf1594f2f6860f10a2f09c7303b3b9f039e77eceb9f9bdb85af9da28b35166a3cc46998d321b6536ca6c94d928b35166a3ccfe0700",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 2",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d194bd3ed3206f82923a7377f471489d52f4bf9a3aeb1b1f76ec6eb6058091fe"
+  },
+  {
+   "session": 2,
+   "seq": 23,
+   "base": 20,
+   "change": "0132e795e211606060606360636660686c68e000618645ccbc19252505c556fafaa97a15fa061c399979d920ccc0b8e0d11531a81a06a6fc6c4626b02e0606065d46053626066624331898141418994c1915d8181999cca945010600",
+   "cursor": [
+    13,
+    6
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "linklinkok\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "a1f7c2ed2102932bb82c5842ffc9bbc576f986fc99fb4154948b371cd986b002"
+  },
+  {
+   "session": 2,
+   "seq": 24,
+   "base": 21,
+   "change": "0132e765601360606060616063666098ffea90404b430307c3226606d68cd49c9c7c064610bf092a2678784fdee1f58fa634c011231303480103038336a3021b13037363430347235439938202230b0398c7c060caa8c0c6ccca0a32aa152acfc2fc684a03031b92106f46494941b195be7eaa5e85be214b4e665e36238b1ea3021b23238b3906c5ccc8c2cba8c0c0de84e444a6fc6c46160d5c3ab051800100",
+   "cursor": [
+    0,
+    3
+   ],
+   "title": "session 2",
+   "modes": 16,
+   "text": "helloünï────\n\n ────link\n\n\n\n             ok\n\n\n\n\n\n",
+   "cells": "92df160e38f9a5f6e5b8a9845bfcd636622623ba26777c603a249b278701ed3e"
+  },
+  {
+   "session": 3,
+   "seq": 1,
+   "base": 0,
+   "change": "01b2e163606260606060666063656460686968e060606060615460606c6f68e080f079334a4a0a8aadf4f553f52af40d597232f3b2199910d20c2ccc8fa6343030e3d06000d1c0a0c3a8c0c6c8c072e3d727719cc68ab0313232d8302aa0523c6c8c8c0c368c0a800100",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "    link────link\nlink\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "c6cd5f157f153628ab4c1408fec8d6a284544b9be6dab42a7b87c243fc04f2a2"
+  },
+  {
+   "session": 3,
+   "seq": 2,
+   "base": 0,
+   "change": "01b2e163636260606060666063656460686968e060606060615460606c6f68e080f079334a4a0a8aadf4f553f52af40d597232f3b2199910d20c2ccc8fa6343030e3d06000d1c0a0c3a8c0c6c4c072e3d72771b0aa262606d6c37bf20eaf6760858ba159c5980dd2c1747825031b923614354660d305d81819196c181550291e364646061b4605c000",
+   "cursor": [
+    3,
+    1
+   ],
+   "title": "",
+   "modes": 0,
+   "text": "    link────link\nünïk\nélink\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "a60e2d9e4277802a2eb78c0f5a25ceba2207def7bd3612c742a82ba0e6d19e5e"
+  },
+  {
+   "session": 3,
+   "seq": 3,
+   "base": 2,
+   "change": "003c0e00000300000000010973657373696f6e20330d070d070d07040d0704",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 3",
+   "modes": 3,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "2be7192ed503688f837e8a378bfba3db0f64c03c105a4cc090be9bdd1e0f30c3"
+  },
+  {
+   "session": 3,
+   "seq": 4,
+   "base": 3,
+   "change": "003c0e0c000300000000000602000000000000000220200001000000000d68747470733a2f2f652e782f31046c696e6b34",
+   "cursor": [
+    6,
+    0
+   ],
+   "title": "session 3",
+   "modes": 3,
+   "text": "  link\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d11e1ac88b80197406aed0b9a8a72e9b4a0575882895e1aaaea3e5ec48e970b6"
+  },
+  {
+   "session": 3,
+   "seq": 5,
+   "base": 4,
+   "change": "003c0e0806010000000200050106050200eac8a11184808008008602000203e6bca202000203e5ad9702000203e3818b02000203e381aa000002c3a90406020001eac8a111848080080086020d68747470733a2f2f652e782f31046c696e6b7c02b5e0c711848080080082020d68747470733a2f2f652e782f32046c696e6b28",
+   "cursor": [
+    4,
+    3
+   ],
+   "title": "session 3",
+   "modes": 1,
+   "text": "\n漢字かなé\n\nlink                               link\n\n\n\n\n\n\n\n\n\n",
+   "cells": "067ef387fff2ac495ab723085daf0c5010f91d235a7eb8133e78eebdfe34bc95"
+  },
+  {
+   "session": 3,
+   "seq": 6,
+   "base": 3,
+   "change": "003c0e0816110000000400100601000085808008848080080086020005c3bc6ec3af08060201000403e29480000181808008828080080087020005c3bc6ec3af080601000102c3a90601000281808008828080080087020d68747470733a2f2f652e782f30046c696e6b08",
+   "cursor": [
+    4,
+    11
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "\n\n\n\nünï\n\n\n────ünï\n\n\né\nlink\n\n",
+   "cells": "8ee7bfebb1552e1b2090d70a10378bee0c286e2372bba9aebc30dc95ed4c5526"
+  },
+  {
+   "session": 3,
+   "seq": 7,
+   "base": 5,
+   "change": "016c8e414ac3501086ff7fde7bc3db28e809de090cea4e721c03114314cc22cb51d45ca0ab6eba2c5df502dde5263d418f50929292426176dff7cd4c7e9beeef00087c184609fc99c55fb3887f41e87775bf8d2a8477fb8581df66f167a0dd4495af947ea3016253dac94dd9349f5f2f59563cb4d993afdeea77b81947288baafa1027feb05a1a1c5bf8335f5ff68f63afc478c821ccbeb82282a7e5548c12f0cca4a4e64c4a6ace741c00",
+   "cursor": [
+    16,
+    9
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "\n\n\n\nünï\n\n\n────ünï\n                         é\nlinkhello🚀xlink\né\nlinkhello\n\n",
+   "cells": "7f0fa76489ccfcb5d339106d6735927bdeb630a7b3c7179a41d597e068ac945b"
+  },
+  {
+   "session": 3,
+   "seq": 8,
+   "base": 7,
+   "change": "003c0e000211000000000010190010",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n\n\nünï\n\né\nlinkhello\n\n",
+   "cells": "3937ea08df9f385a34ba84b251829ed995af646b6ed04a16bf1580173a4414ce"
+  },
+  {
+   "session": 3,
+   "seq": 9,
+   "base": 6,
+   "change": "01b2e163601060000136460686e686068eb686060e86e54c0cec0a0a19a93939f96c8c0c8c4b97fc14698188f366949414145be9eba7ea55e81b71e464e66583308724031be30b46265c2a0d987232d958189898f2b21918b80eefc93bbc1e6c3a0333929d283a0c5940e632b23034812c6660d0635460636464b1615460636260603abc9291c59a51013000",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "  hello\nlinklink\n\n\n\n\n\n\nünï\n\né                                                         li\nnkünïhellolink\n\né",
+   "cells": "3cd4c6460acbccdb7bf478785972b0082ae18fab0c11c5a9c45079351065cae7"
+  },
+  {
+   "session": 3,
+   "seq": 10,
+   "base": 7,
+   "change": "01b2e1636012600001362606862d5f4f08b4353470302c6762603fbc27eff0fafc6c464606b010038339a3021b2323a30d6d28c000",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "ünïok\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "5bc8b195a41cc0384f8a4f3269c70bd27b1c6d95595547ae2c54ffbc0eef1ef2"
+  },
+  {
+   "session": 3,
+   "seq": 11,
+   "base": 10,
+   "change": "0104c0c10984500003d19965099ec41252488afb58b96f37bf07807f14de732e6036ca6c94d928b35166a3cc46998d321b6536ca6c94d928b35166bf0100",
+   "cursor": [
+    0,
+    1
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "ünïok\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "9b1e6cdb7875c807da92c61ab5e82094b6e9ed28755034c0a5a4b190e52cdd87"
+  },
+  {
+   "session": 3,
+   "seq": 12,
+   "base": 9,
+   "change": "01b2e18b631360606060626063646400031b4605101b44b13281c4181998989fed59c4c4c8c4fc74ed7410f5b8b11b42ad62643061546013626064cd48cdc9c96762c4ad94810964166f46494941b195be7eaa5e85be11474e665e360833316f9e7e45146c97d087f913573e6ae84550cb19181815189959981f4d69606286d8c00c710c33c40630b50aaa8481056a16aa5d2c607b581b1a1a385a1b1a384056b17c983fab818195b182918117e16bca28c000",
+   "cursor": [
+    47,
+    3
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "\n\n漢字かな\nhello漢字かなlinklink👩‍👩‍👧 ────漢字かな────link🚀x\n\n\n\n\n\n\n\n\n\n",
+   "cells": "9b44ee345bbf4e3c2e559646e2506b72e91fb0241140f19b9010b5383796cc76"
+  },
+  {
+   "session": 3,
+   "seq": 13,
+   "base": 10,
+   "change": "01b2e1e3e31060606060626063646460686d68e0606060b06154007131296606066605050506c6e66f5784c18a9979334a4a0a8aadf4f553f52af40d597232f3b219194cc15a981818e086319143010600",
+   "cursor": [
+    7,
+    4
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "\n\n\n\n   link\n\n\n\n\n\n\n\n\n",
+   "cells": "c9651ef1b85551e6e5ea9fd29f901d80d73f9c23ee527baaf4b130ce15175e94"
+  },
+  {
+   "session": 3,
+   "seq": 14,
+   "base": 13,
+   "change": "0043101608100000000000100602010000858080080000000701200101a8a79d10858080080003000403e294802c",
+   "cursor": [
+    11,
+    4
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "\n\n\n\n       ────\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "10fe0bae863ca44036e978e9bb57b87b7887c7b7c42ac3100ca97793a316de86"
+  },
+  {
+   "session": 3,
+   "seq": 15,
+   "base": 13,
+   "change": "0043100600100000000000100607010000858080080000000701200101a8a79d10858080080003000403e294800002a2fdfb128580800800030002c3a902020203e6bca202020203e5ad9702020203e3818b02020203e381aa2c",
+   "cursor": [
+    3,
+    0
+   ],
+   "title": "session 3",
+   "modes": 16,
+   "text": "\n\n\n\n       ────é漢字かな\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "6b211310c1390483a4fb8f448ac0bffda88093255a4c91b58ef4081c2decf781"
+  },
+  {
+   "session": 3,
+   "seq": 16,
+   "base": 15,
+   "change": "01721650601064606060646063656460686d68e060606060675460605cf4f7b71098cfccc0747825031382cf9b515252506ca5af9faa57a16fc892939997cdc08c43da082ccdc860cca8c0c6c8c8e08c49c932d8e094238f020c00",
+   "cursor": [
+    16,
+    0
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "       élinklink\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "d7b39cbe04ef28d4daa0909d16dec011007d5b6f518dc8ad0adfd47b9632d9d7"
+  },
+  {
+   "session": 3,
+   "seq": 17,
+   "base": 15,
+   "change": "01721660e01364606060616063646460686e68e06060607066540071e942010600",
+   "cursor": [
+    0,
+    7
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "fb8ff649973203069ca405a180a596fb82f1c07902d9295fd26f2b8c085264e5"
+  },
+  {
+   "session": 3,
+   "seq": 18,
+   "base": 17,
+   "change": "0172166060106600013646460686f686060e06060667460510972e146000",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "a70a5688aa03080b0606319f57d4c8e1d4843c8440274f3d0c9260df8ebf61a6"
+  },
+  {
+   "session": 3,
+   "seq": 19,
+   "base": 16,
+   "change": "017216e06110666060606660e3636098f27e927873430307c36246de8c929282622b7dfd54bd0a7d23969cccbc6c26c6a686068e16883c0393d087f913573e6ae84550cb199818c0d20c0c4c0a0a0ccc20763b88dfccc8c0a8c0c4ccc4fcb8b11b42ad626066546060415281c5420666a6c32b41ea9fed5904a29eae9d8e6a08232b035837038306a3021b2323ab338d286646360670c0303058332a30b05f5dfd56ac19ea33d68cd49c9c7c06366605050536464656674605c000",
+   "cursor": [
+    6,
+    0
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": "link👩‍👩‍👧   かな linké漢字かな\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                           hello\n",
+   "cells": "4119e11ff712b8cea6446c1f43cf9097167562b1fc23ffa6dd1183c9c32faea0"
+  },
+  {
+   "session": 3,
+   "seq": 20,
+   "base": 19,
+   "change": "01721660601066000136464606869686060e06060667460510972e146000",
+   "cursor": [
+    0,
+    0
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "63db41c77e19bab28055fa5ef7b8d122ebbbc048f3fa44063c2c50abb6f46ae2"
+  },
+  {
+   "session": 3,
+   "seq": 21,
+   "base": 20,
+   "change": "0172166061116600013616060686c686060e060606460506c6a317cf08b480b8cb1979334a4a0a8aadf4f553f52af40d9933f3b2999890a41998583ecc9fd5c0c0c458c1c6c8c8ccd004d2c5c0e0cca8c0c6c8043295818149e8c3fc892b1f35f422a8e5326c8c0c0c8c0a22800100",
+   "cursor": [
+    2,
+    2
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": " ink🚀x\n\n👩‍👩‍👧\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "e5eab7b65de9db271d130ac5ae0e40ad4720cdd9126eba14c76e5ad20dba7ed1"
+  },
+  {
+   "session": 3,
+   "seq": 22,
+   "base": 20,
+   "change": "01721660e310660001364646063070665400b13129660606a6c32b991898843ecc9fb8f251432f825acec8e0804b1b99146000",
+   "cursor": [
+    3,
+    4
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": "\n\n\n\né👩‍👩‍👧\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "a7474ce76b914abc318cb51317b15309a982988da03ab7c0ebb5436d5ea98e27"
+  },
+  {
+   "session": 3,
+   "seq": 23,
+   "base": 22,
+   "change": "004310000413000000000010110020",
+   "cursor": [
+    0,
+    2
+   ],
+   "title": "session 3",
+   "modes": 19,
+   "text": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+   "cells": "91c4a4988531d33a09810f196b7502b14334f81628742247d391df3c01664831"
+  },
+  {
+   "session": 3,
+   "seq": 24,
+   "base": 23,
+   "change": "0172161060106400013626060860cd48cdc9c9676464686e68e0606060b0635460636464742687626664b460546060dad17f5a0c6c1c336f46494941b195be7eaa5e85be114b4e665e3623233ba3021b33130313cb87f9b31a1818182b18191d70198942010600",
+   "cursor": [
+    8,
+    0
+   ],
+   "title": "session 3",
+   "modes": 17,
+   "text": "hello\n\n\n\n\n\n\n\n\n                                                        link\n🚀x\n\n\n\n\n",
+   "cells": "7b3707158431e3c6c29cb9e4e714f436bcdcb201615494088b8d58b1c33ef28a"
+  }
+ ],
+ "history": [
+  {
+   "lines": "016c8fbf4ac46010c4673627a491cb29c6afcbda581a6d051fe7e0e482277885e51a88da088af69692c24610b4b0f219b4b4888da58f205fc8bf42585866e6b7ecee44807f6b4b2878fc788e807342d67eef6fcacaaefaf6b0eb02e0e9eb273a330b3db4329b66d90244ee0d405429a85360421d3b126de8a8ea04f87cb98c6aeb8290c59cdd74dc008559d801ef650f6c52b7fd09ada692437814547746ac53c7c96071d2eaa2d3074900e4afb73160b23a5b2e8f4ff6d374ba739aee8db2c3a339f876fdbde1c3e6470a0ab310404cfd1b00",
+   "text": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "👩‍👩‍👧",
+    "hello",
+    "",
+    "ok",
+    "é",
+    " ────",
+    "",
+    "",
+    "linkhello"
+   ],
+   "cells": "d95cf38562e201f538619e5fed67e7b435b69e708d4f647c8dcac2190f967ebd"
+  },
+  {
+   "lines": "017453bf6b535114febe735fe4818a92d25891da9372c121d8102771561cfd1b1c0a9584a660878e3711cd201d04411024e8525228e2280429045c9c74d4ada283837650105490fbee4d5e9f269070f8cefdce39dff9f1ce5a6b08749c4b011ca3825de7d28865342016a917ac114cfc8e90e4b0ffd801dc22c7c155eac52cd9bd80139f6cf8ad3f97e19ec9b2c998bd446d58111408e5c3fe83c181dbcecd0e39ceb74c5db202dc712ebd1bf5b59b242258a6deb4a964ef3124972910f379f8cc9b4f7b8fbcf9d8b91fcc2ef8e4ebab720839b9b6b9b971fb4abdbebab2556f24ad5beb4dca58c13c75c52bf8b3fde6cc14faa5409f0856ea556b66d3534ff77f32a72031070f5d5e73815ab542fc1ced161947cb5cb749d8612f304a6babad561b138a5155c8dbf72f2abd995d7281daa8ca46b6e76e9cdf6810eea13b2becdab912f0fafbef79f8f3c9ca6a1c2b71c2b702c6e729d14069345c1f3d17e09f5fc58860f065bf82c21acb2562e20e5d5e3e6d3467b69be0fecebb0990080ac5c3a24ed5985f7e8d6a6b47be84457fbc1f7ebc9cf36a8248e238f57c4220faa73474a39600bf9eee957d5836bd088af58def5df0df50bc9f061de7520096fa7700",
+   "text": [
+    "      é",
+    "🚀x",
+    "    é",
+    "👩‍👩‍👧",
+    "ok",
+    "🚀x漢字かなlink",
+    "link",
+    "linklink────",
+    "────",
+    "hello   link",
+    "                            élink",
+    "hello な────────────linkünï",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "🚀x",
+    "hello",
+    "        okoklink",
+    "",
+    "                             ünï",
+    "link",
+    "éinkink"
+   ],
+   "cells": "08ad98af77130da49a39eb4a31912a02b8afa81485460616425af89773cb3a5e"
+  },
+  {
+   "lines": "019c533d6b5441143de7ce4b7c20262620db085e082868f06d2238e0afb0b0b40d44763182291e5613836e11540441b030b08d59c5ce4eb149270816d616112dac62672933f3f67db1bba0ec2e7766efb9f79c9973e7ec629704769d4b0174a99dae00d8897ba3aa070c4180eb4bf31290212b10f3f3c3d0871f6f9ffbf07d672f86d760053bb5b9bd7de7eeb52cdbb89c67dda47feb760f98dbdce8f7b70458483cbdff24e6e899cb2e25f7c37e9790e478ff8503e6f308e69f4f6f3ac0a0cc90f9c534113c702e7de8250d38439300cb9eecf3d78325c09948b810e87d07005401caefa225cb94a55a3b2778bff7fb4cf86b68667091e3baaca87bf7edcbbfd6a91134eb0e472801a2ba6a934a604a1536d4959744ac526fb4c0e0cb271f3b05b8e1d17af448a6e5d7429eb840bd675336ae24dc29ea3a269442a6e50b6ac8560facad25ac69c6facf516fda13adf34c6b1a674e6430fc75ba6981440b245a20d102ac50d50ad0c01f8e2a6fae52af78801bcf78fb14a927f4bf869f8f694fb606a89870e6a01fe0c184666bec89d49233a48bc8f2f1fed3d1917b54855722c57311e634086d80f3d4157f867ae7f828c93166fdff67feef00",
+   "text": [
+    "",
+    "",
+    "",
+    "漢字かなlinkhello",
+    "",
+    "────",
+    "                                🚀xhello🚀x",
+    "漢字かな",
+    "",
+    "────",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "漢字かな",
+    "漢字かな",
+    "é",
+    "        🚀x",
+    "        linklink",
+    "────linklinkoklinkoklink",
+    "        link漢字かな",
+    "é",
+    "linklink",
+    "🚀xk漢字かな👩‍👩‍👧🚀x",
+    "hello",
+    "漢字かな"
+   ],
+   "cells": "de274b957723297c330b9ceaefc103e92def9ab97406986c1a1298a59561afea"
+  },
+  {
+   "lines": "017c523d4beb50187e9ef7a41fc32df45eaeb8089e45dcac5a54905884829b9bbf401414a515ecd0318ad6c155100411bbd4164410ddba65b0bb7f40141dc4c1c54904494eaa09b4c9f272f27cbe8793991a4a0a0e1c27bde738690062bd9f9d3800ab0b10f5d2ae0b443d5f1e7be369e7d08c960002acd869028170941abc7db8fbeb9f7725b356a96c6dcfe672ab63d5dcb8b5b95eda80847024dc76c9bd1231296252c4a4f8a34524a9e76d058475a2638226fc204ab7d534b56d2705af9d73c3af49cc5a80b84db22bce532fd916c2e25e613ffc616a48bf66930179807ac416e0e6a393ad79a60d41cabf8ab26755335633d47f48781fbd528bff5304f60d98a2262f1aa759ffac60a9c7230752fffafc17fc11b71977b1cbc544c40d8c6ac35e3d3686ea03073b224f3d5754c0dbfdf5600f5af01af80b83654ab75081ba1055fb9d18eb16917f0f00",
+   "text": [
+    "🚀x                 漢字かな",
+    "",
+    "",
+    "                                       linkünï漢字かな",
+    "  link",
+    "漢字かなé",
+    "link                               link",
+    "ünïok",
+    "é",
+    "       ────é漢字かな",
+    "       élinklink",
+    "linko",
+    "élink"
+   ],
+   "cells": "8624eb90fb55c1ba0ec2df9f8681883a8414720c6fb3c4fd9e775cb4c746b34e"
+  }
+ ]
+}
