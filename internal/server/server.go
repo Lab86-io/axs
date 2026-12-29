@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -58,6 +60,12 @@ type Server struct {
 		hidden int
 	}
 	quiet bool
+
+	// Devices says who is on the tailnet. Tests replace it.
+	Devices func(context.Context) (*tailnet.Net, error)
+	netMu   sync.Mutex
+	net     *tailnet.Net
+	netAt   time.Time
 }
 
 func New(state string, quiet bool) (*Server, error) {
@@ -72,7 +80,7 @@ func New(state string, quiet bool) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{MaxOutput: 1 << 30, Recheck: 5 * time.Second, id: id, state: state, home: home, quiet: quiet}
+	s := &Server{MaxOutput: 1 << 30, Recheck: 5 * time.Second, id: id, state: state, home: home, quiet: quiet, Devices: tailnet.Read}
 	s.ops.m = map[string]*opEntry{}
 	s.tun.m, s.tun.l, s.tun.open = map[string]*tunnel{}, map[string]*listener{}, map[string]int{}
 	if s.jobs, err = loadJobs(filepath.Join(state, "jobs")); err != nil {
@@ -159,6 +167,7 @@ func (s *Server) serveQUIC(ctx context.Context, pc net.PacketConn) error {
 		return err
 	}
 	defer ln.Close()
+	go s.answerWho(ctx, tr)
 	for {
 		c, err := ln.Accept(ctx)
 		if err != nil {
@@ -240,6 +249,7 @@ func (g *gate) leave(ip string) {
 // conn is one client connection and the terminals it is showing.
 type conn struct {
 	link.Conn
+	from  netip.Addr  // where the client is, as far as the network can tell
 	known atomic.Bool // has made a permitted request
 
 	mu     sync.Mutex
@@ -287,7 +297,7 @@ func (s *Server) recheck(c *conn, peer string) {
 		for _, l := range ls {
 			x, ok := seen[l.grant]
 			if !ok {
-				x.a, x.e = s.authorize(peer, l.grant)
+				x.a, x.e = s.authorize(peer, l.grant, c.from)
 				seen[l.grant] = x
 			}
 			if x.e != nil || l.check(x.a) != nil {
@@ -340,7 +350,7 @@ func (c *conn) datagrams(ctx context.Context) {
 }
 
 func (s *Server) serveConn(ctx context.Context, lc link.Conn) {
-	c := &conn{Conn: lc, live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
+	c := &conn{Conn: lc, from: address(lc.RemoteAddr()), live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
 	defer c.CloseWithError(0, "")
 	// A resumed session already names its client key. A fresh one must finish the
 	// handshake first, because until then the client has proved nothing.
@@ -405,7 +415,12 @@ func (s *Server) serveStream(st link.Stream, c *conn, peer string) {
 		r.fail(wire.Refuse("bad_request", "first frame must be a JSON request"))
 		return
 	}
-	a, e := s.admit(peer, &req)
+	a, e := s.admit(peer, c.from, &req)
+	if req.Op == "join" && e != nil && e.Code == "join" {
+		if e = s.join(c, peer, &req); e == nil {
+			a, e = s.admit(peer, c.from, &req)
+		}
+	}
 	s.record(peer, a, &req, e) // before acting, so a crash cannot hide a command
 	if e == nil {
 		c.known.Store(true)
@@ -418,8 +433,8 @@ func (s *Server) serveStream(st link.Stream, c *conn, peer string) {
 	}
 }
 
-func (s *Server) admit(peer string, req *wire.Request) (*authz, *wire.Error) {
-	a, e := s.authorize(peer, req.Grant)
+func (s *Server) admit(peer string, from netip.Addr, req *wire.Request) (*authz, *wire.Error) {
+	a, e := s.authorize(peer, req.Grant, from)
 	if e != nil {
 		return nil, e
 	}
@@ -453,6 +468,10 @@ func (s *Server) dispatch(st link.Stream, c *conn, a *authz, req *wire.Request) 
 	switch {
 	case req.Op == "info":
 		r.event("result", s.info(a))
+		return nil
+
+	case req.Op == "join": // done already
+		r.event("result", struct{}{})
 		return nil
 
 	case req.Op == "exec":

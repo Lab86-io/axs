@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/screen"
 	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/term"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -215,7 +217,9 @@ func lookup(name string) (ident.Address, hostEntry, error) {
 		}
 		var ok bool
 		if h, ok = m[name]; !ok {
-			return ident.Address{}, h, wire.Refuse("unknown_host", "no saved host %q; set it up with: axs up %s", name, name)
+			if h, err = meet(context.Background(), name); err != nil {
+				return ident.Address{}, h, err
+			}
 		}
 	}
 	a, err := ident.ParseAddress(h.Addr)
@@ -275,11 +279,15 @@ func (a args) need(n int, form string) {
 
 func main() {
 	os.Setenv("QUIC_GO_DISABLE_RECEIVE_BUFFER_WARNING", "true")
-	if len(os.Args) < 2 {
-		fmt.Print(usage)
-		os.Exit(2)
-	}
 	ctx := context.Background()
+	if len(os.Args) < 2 {
+		if !term.IsTerminal() {
+			fmt.Print(usage)
+			os.Exit(2)
+		}
+		cmdPick(ctx, "")
+		return
+	}
 	cmd, in := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	switch cmd {
@@ -318,6 +326,8 @@ func main() {
 		cmdUI(ctx, fs, in)
 	case "up":
 		cmdUp(ctx, fs, in)
+	case "find":
+		cmdFind(ctx, fs, in)
 	case "service":
 		cmdService(fs, in)
 	case "race":
@@ -357,7 +367,11 @@ func main() {
 	default:
 		// "axs HOST" and "axs HOST CMD ARG...", as with ssh.
 		if _, _, err := lookup(cmd); err != nil {
-			die(fmt.Errorf("%q is neither a command nor a saved host; run axs help", cmd))
+			var we *wire.Error
+			if errors.As(err, &we) && we.Code == "unknown_host" {
+				die(fmt.Errorf("%s; axs help lists the commands", we.Message))
+			}
+			die(err)
 		}
 		if len(in) > 0 && in[0] == "--" {
 			in = in[1:]
@@ -776,41 +790,76 @@ func cmdGrant(fs *flag.FlagSet, in []string) {
 
 func stateDir() string { return filepath.Join(home(), "server") }
 
+func authPath() string { return filepath.Join(stateDir(), "authorized.json") }
+
+// authorize adds a key or a rule, replacing what was there for it.
+func authorize(e server.AuthEntry) error {
+	return server.EditAuth(authPath(), func(f *server.AuthFile) error {
+		f.Keys = append(slices.DeleteFunc(f.Keys, func(x server.AuthEntry) bool { return x.Key == e.Key }), e)
+		return nil
+	})
+}
+
+// revoke takes a key, a rule or a name. A device that a tailnet rule let in
+// stays on the list as blocked, or it would simply join again.
+func revoke(what string) error {
+	return server.EditAuth(authPath(), func(f *server.AuthFile) error {
+		found := false
+		keep := []server.AuthEntry{}
+		for _, e := range f.Keys {
+			if e.Key != what && (e.Name != what || what == "") || e.Blocked {
+				keep = append(keep, e)
+				continue
+			}
+			found = true
+			if e.Rule != "" {
+				keep = append(keep, server.AuthEntry{Key: e.Key, Name: e.Name, From: e.From, Blocked: true})
+			}
+		}
+		f.Keys = keep
+		if !found {
+			return fmt.Errorf("%q is not authorized", what)
+		}
+		return nil
+	})
+}
+
 func cmdAuthorize(cmd string, fs *flag.FlagSet, in []string) {
 	caps := capFlags(fs)
 	name := fs.String("name", "", "")
 	ttl := fs.Duration("ttl", 0, "")
 	delegate := fs.Bool("delegate", false, "")
 	a := parse(fs, in)
+	if cmd == "authorize" && len(a.pos) == 0 {
+		listAuthorized()
+		return
+	}
 	a.need(1, cmd+" KEY")
 	key := a.pos[0]
-	if _, err := ident.Parse(key); err != nil {
+	if cmd == "revoke" {
+		if err := revoke(key); err != nil {
+			die(err)
+		}
+		return
+	}
+	if _, err := ident.Parse(key); err != nil && !server.IsRule(key) {
 		die(err)
 	}
-	path := filepath.Join(stateDir(), "authorized.json")
-	f, err := server.LoadAuth(path)
+	e := server.AuthEntry{Key: key, Name: *name, Caps: caps(), Delegate: *delegate}
+	if *ttl > 0 {
+		e.Expires = time.Now().Add(*ttl).Unix()
+	}
+	if err := authorize(e); err != nil {
+		die(err)
+	}
+}
+
+func listAuthorized() {
+	f, err := server.LoadAuth(authPath())
 	if err != nil {
 		die(err)
 	}
-	keep := []server.AuthEntry{}
 	for _, e := range f.Keys {
-		if e.Key != key {
-			keep = append(keep, e)
-		}
-	}
-	found := len(keep) < len(f.Keys)
-	if cmd == "revoke" {
-		if !found {
-			die(errors.New("that key is not authorized"))
-		}
-	} else {
-		e := server.AuthEntry{Key: key, Name: *name, Caps: caps(), Delegate: *delegate}
-		if *ttl > 0 {
-			e.Expires = time.Now().Add(*ttl).Unix()
-		}
-		keep = append(keep, e)
-	}
-	if err := saveFile(path, server.AuthFile{Keys: keep}); err != nil {
-		die(err)
+		printJSON(os.Stdout, e)
 	}
 }

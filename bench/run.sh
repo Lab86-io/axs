@@ -23,7 +23,7 @@ if [ "$1" = record ]; then # nine recordings, of which the one with ssh's median
   exec go run ./bench/replay "$tmp"/?.json > site/replay.json
 fi
 pids=
-for t in ${*:-start type:0 type:5 redraw outage:5 $(for i in 1 2 3 4 5 6 7 8 9; do echo outage:20:$i; done) stop}; do
+for t in ${*:-start type:0 type:5 redraw outage:5 $(for i in 1 2 3 4 5 6 7 8 9; do echo outage:20:$i; done) stop bulk:0 bulk:1}; do
   docker run --rm --init --label axs-bench --cap-add NET_ADMIN axs-bench python3 /bench.py $(echo $t | tr : ' ') > "$tmp/$t.json" 2> "$tmp/$t.err" &
   pids="$pids $!"
 done

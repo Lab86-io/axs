@@ -36,6 +36,7 @@ type Conn interface {
 	Context() context.Context
 	CloseWithError(code uint64, msg string)
 	TLS() tls.ConnectionState
+	RemoteAddr() net.Addr
 	HandshakeComplete() <-chan struct{}
 	RTT() time.Duration
 	// Bytes returns wire bytes sent and received.

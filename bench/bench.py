@@ -204,6 +204,21 @@ def stop():
     return {"ctrl_c_flood_ms": out}
 
 
+def bulk(loss):
+    """A long download at a 100 ms round trip over a 200 Mbit/s link. Mbit/s in the first 12 seconds, start included."""
+    net("delay 50ms", "rate 200mbit", f"loss {loss}%" if loss else "")
+    out = {}
+    for tool, argv in {"ssh": SSH + [HOST, "cat /dev/zero"], "axs": ["axs", "run", "h", "--", "cat", "/dev/zero"]}.items():
+        p, t, n = subprocess.Popen(argv, stdout=subprocess.PIPE), time.monotonic(), 0
+        while time.monotonic() - t < 12:
+            if select.select([p.stdout], [], [], 0.1)[0]:
+                n += len(os.read(p.stdout.fileno(), 1 << 20))
+        p.kill()
+        out[tool] = round(n * 8 / 12e6, 1)
+        time.sleep(1)
+    return {f"download_loss{loss}_mbit_per_s": out}
+
+
 BUILD = r"""
 import sys, time
 w, t0, n = sys.stdout.write, time.time(), 0
@@ -282,4 +297,4 @@ def record():
 
 setup()
 what, args = sys.argv[1], [int(a) for a in sys.argv[2:]]
-print(json.dumps({"start": start, "type": typing, "redraw": redraw, "outage": outage, "stop": stop, "record": record}[what](*args)))
+print(json.dumps({"start": start, "type": typing, "redraw": redraw, "outage": outage, "stop": stop, "bulk": bulk, "record": record}[what](*args)))

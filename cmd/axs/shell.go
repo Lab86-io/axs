@@ -59,6 +59,7 @@ func cmdShell(ctx context.Context, host, job string, argv []string) {
 	if err != nil {
 		die(err)
 	}
+	asked := false
 	// Until the host answers, the terminal stays normal and Ctrl-C works.
 	for t := time.Now(); ; {
 		if _, _, st := l.View(); st.Online {
@@ -67,6 +68,13 @@ func cmdShell(ctx context.Context, host, job string, argv []string) {
 		select {
 		case <-l.Done():
 			_, err := l.Result()
+			var we *wire.Error
+			if errors.As(err, &we) && we.Code == "join" && !asked {
+				asked = true
+				if err = c.Join(ctx); err == nil {
+					l, err = c.Live(ctx, p, job, size)
+				}
+			}
 			if err != nil {
 				die(err)
 			}

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -28,11 +30,7 @@ import (
 var Releases = ""
 
 func listening(listen string) bool {
-	_, port, err := net.SplitHostPort(listen)
-	if err != nil {
-		return false
-	}
-	nc, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), time.Second)
+	nc, err := dialLocal(listen, time.Second)
 	if err == nil {
 		nc.Close()
 	}
@@ -59,6 +57,7 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	port := fs.Int("port", wire.DefaultPort, "")
 	dist := fs.String("dist", os.Getenv("AXS_DIST"), "")
 	viaSSH := fs.Bool("via-ssh", false, "") // never open a port
+	open := fs.Bool("tailnet", false, "")   // let the user's other devices in too
 	force := fs.Bool("force", false, "")
 	a := parse(fs, in)
 	a.need(1, "up [USER@]HOST [-- SSH OPTIONS]")
@@ -92,9 +91,14 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	if goos != "linux" && goos != "darwin" || arch == "" {
 		die(fmt.Errorf("no axs build for %s %s", f[0], f[1]))
 	}
+	// Use the address ssh used. The host's own idea of its name may not resolve here.
+	at := sshHostname(ctx, ssh)
 	listen := ":" + strconv.Itoa(*port)
 	if *viaSSH {
 		listen = "127.0.0.1" + listen
+	} else if overTailscale(at) {
+		say("ssh reaches it over Tailscale, so axs will listen only there.")
+		listen = "tailscale" + listen
 	}
 	me, _ := os.Hostname()
 	me = strings.Map(func(r rune) rune {
@@ -106,6 +110,9 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	// This key gets full access, so it could allow itself to lend anyway.
 	setup := fmt.Sprintf(`"$d/axs" authorize %s --name %s --delegate && "$d/axs" service install --listen %s >&2 && "$d/axs" address --listen %s`,
 		shellQuote(identity().Pub), shellQuote(me), shellQuote(listen), shellQuote(listen))
+	if *open {
+		setup = `"$d/axs" authorize tailnet && ` + setup
+	}
 	var body io.Reader
 	script := `set -e; d="$HOME/.axs/bin"; `
 	if f[2] == wire.Software && !*force {
@@ -130,8 +137,6 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(fmt.Errorf("unexpected answer from %s: %q", target, out))
 	}
-	// Use the address ssh used. The host's own idea of its name may not resolve here.
-	at := sshHostname(ctx, ssh)
 	addr.Addr = net.JoinHostPort(at, strconv.Itoa(*port))
 
 	h := hostEntry{Addr: addr.String(), SSH: ssh[1:]}
@@ -173,6 +178,20 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	}
 	say("Ready over %s. A new connection and one request took %d ms.", map[string]string{"quic": "QUIC", "tcp": "TCP", "ssh": "ssh"}[proto], took.Milliseconds())
 	say("\n  axs %s              open a terminal\n  axs %s uptime       run a command\n  axs race %s         compare with ssh", *name, *name, *name)
+}
+
+// overTailscale reports whether a host name leads to a Tailscale address.
+func overTailscale(host string) bool {
+	ips, err := net.LookupIP(host)
+	if err != nil || len(ips) == 0 {
+		return false
+	}
+	for _, ip := range ips {
+		if a, ok := netip.AddrFromSlice(ip); !ok || !tailnet.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
 
 func sshHostname(ctx context.Context, ssh []string) string {

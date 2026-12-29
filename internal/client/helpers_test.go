@@ -28,6 +28,7 @@ type host struct {
 	addr  string
 	key   string
 	stop  func()
+	srv   *server.Server
 }
 
 func newID(t *testing.T) *ident.Identity {
@@ -61,6 +62,7 @@ func (h *host) start() {
 		h.t.Fatal(err)
 	}
 	s.Recheck = 300 * time.Millisecond
+	h.srv = s
 	var pc net.PacketConn
 	var tl net.Listener
 	for range 20 { // UDP and TCP on one port, which a parallel test may take

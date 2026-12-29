@@ -234,7 +234,8 @@ func (u *ui) handler() http.Handler {
 	}
 	api("GET /api/hosts", func(http.ResponseWriter, *http.Request) (any, error) {
 		_, err := loadHosts()
-		return obj{"hosts": hostNames()}, err
+		go u.br.near.look(context.Background(), searchLimit) // shows up in the next refresh
+		return obj{"hosts": u.br.near.hosts()}, err
 	})
 	api("GET /api/jobs", u.jobs)
 	api("POST /api/live", u.live)

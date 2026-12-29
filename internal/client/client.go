@@ -29,6 +29,7 @@ type Client struct {
 	Grant       string
 	Via         []string // command whose stdio reaches the host, such as ssh
 	NoTCP       bool     // never fall back from UDP
+	NoJoin      bool     // never ask to be let in
 	OnReconnect func()
 
 	id    *ident.Identity
@@ -38,6 +39,7 @@ type Client struct {
 	mu      sync.Mutex // held while dialling, so callers share one attempt
 	conn    link.Conn
 	tcpTill time.Time // UDP did not work recently
+	joined  bool      // asked to be let in once already
 }
 
 const (
@@ -384,6 +386,9 @@ func (c *Client) retry(ctx context.Context, try func() (link.Conn, error)) error
 		stop := final(ctx, err)
 		var we *wire.Error
 		again := false
+		if errors.As(err, &we) && we.Code == "join" && c.mayJoin() && c.Join(ctx) == nil {
+			continue
+		}
 		if !errors.As(err, &we) {
 			again = c.recover(ctx, conn, err)
 		}

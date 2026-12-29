@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,16 +12,21 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/tailnet"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // cmdService keeps the server running across logouts and reboots, using
 // whatever the system provides for that.
 func cmdService(fs *flag.FlagSet, in []string) {
-	listen := fs.String("listen", defaultListen(), "")
-	keep := fs.Bool("keep", false, "") // leave a server that already answers alone
+	listen := fs.String("listen", "", "")
+	open := fs.Bool("tailnet", false, "") // let the user's other devices in
+	keep := fs.Bool("keep", false, "")    // leave a server that already answers alone
 	a := parse(fs, in)
 	if len(a.pos) != 1 {
-		die(errors.New("usage: axs service install [--listen :7422] | uninstall | status"))
+		die(errors.New("usage: axs service install [--listen ADDR] [--tailnet] | uninstall | status"))
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -32,6 +38,18 @@ func cmdService(fs *flag.FlagSet, in []string) {
 	m := manager()
 	switch a.pos[0] {
 	case "install":
+		if *listen == "" {
+			*listen = defaultListen()
+			if _, err := tailnet.Read(context.Background()); err == nil {
+				*listen = "tailscale" + *listen
+				fmt.Fprintln(os.Stderr, "axs: listening only on Tailscale; to listen everywhere, add --listen "+defaultListen())
+			}
+		}
+		if *open {
+			if err := authorize(server.AuthEntry{Key: server.Tailnet, Caps: wire.Caps{Ops: []string{"*"}}, Delegate: true}); err != nil {
+				die(err)
+			}
+		}
 		if *keep && listening(*listen) {
 			return
 		}

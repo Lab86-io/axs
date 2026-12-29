@@ -295,6 +295,7 @@ func (c *muxConn) CloseWithError(_ uint64, msg string) {
 }
 
 func (c *muxConn) Context() context.Context { return c.ctx }
+func (c *muxConn) RemoteAddr() net.Addr     { return c.nc.RemoteAddr() }
 func (c *muxConn) TLS() tls.ConnectionState {
 	return c.nc.(interface{ ConnectionState() tls.ConnectionState }).ConnectionState()
 }

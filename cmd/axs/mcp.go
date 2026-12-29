@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Lab86-io/axs/internal/client"
@@ -34,7 +35,7 @@ func tool(name, desc string, required []string, props obj) obj {
 }
 
 var tools = []obj{
-	{"name": "axs_hosts", "description": "List the remote hosts that can be used.",
+	{"name": "axs_hosts", "description": "List the remote hosts that can be used: saved ones, and the user's own devices on their tailnet that run axs.",
 		"inputSchema": obj{"type": "object", "properties": obj{}}},
 	tool("axs_info", "Describe a host: OS, user, home, shell, and what this key may do there.", nil, obj{}),
 	tool("axs_exec", "Run a command on a host. Give argv (no shell, no quoting) or script (run by /bin/sh, or PowerShell on Windows). "+
@@ -121,6 +122,7 @@ type toolArgs struct {
 }
 
 type bridge struct {
+	near    nearby
 	mu      sync.Mutex
 	clients map[string]*client.Client
 }
@@ -151,7 +153,8 @@ func text(o obj, key string, b []byte) obj {
 func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (any, error) {
 	if name == "axs_hosts" {
 		_, err := loadHosts()
-		return obj{"hosts": hostNames()}, err
+		b.near.look(ctx, 1500*time.Millisecond)
+		return obj{"hosts": b.near.hosts()}, err
 	}
 	var a toolArgs
 	if err := json.Unmarshal(raw, &a); err != nil {

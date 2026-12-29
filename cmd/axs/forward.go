@@ -9,13 +9,17 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -323,10 +327,30 @@ func cmdProxy(ctx context.Context, fs *flag.FlagSet, in []string) {
 	}
 }
 
+// cmdSSHConfig prints or installs an ssh alias that runs over axs. Programs that
+// only know ssh, such as editors and the remote features of desktop agents,
+// then get its reconnecting link without being changed.
 func cmdSSHConfig(fs *flag.FlagSet, in []string) {
+	install := fs.Bool("install", false, "")
+	remove := fs.Bool("remove", false, "")
+	file := fs.String("file", "", "")
 	a := parse(fs, in)
-	a.need(1, "ssh-config HOST")
-	addr, h, err := lookup(a.pos[0])
+	a.need(1, "ssh-config HOST [--install | --remove]")
+	name := a.pos[0]
+	if *file == "" {
+		h, err := os.UserHomeDir()
+		if err != nil {
+			die(err)
+		}
+		*file = filepath.Join(h, ".ssh", "config")
+	}
+	if *remove {
+		if err := editSSHConfig(*file, name, ""); err != nil {
+			die(err)
+		}
+		return
+	}
+	addr, h, err := lookup(name)
 	if err != nil {
 		die(err)
 	}
@@ -334,19 +358,108 @@ func cmdSSHConfig(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
-	name := a.pos[0]
-	fmt.Printf("# Add this to ~/.ssh/config, then use: ssh %s.axs\n", name)
-	fmt.Printf("# ssh, scp, rsync, git and VS Code Remote then survive dropped connections.\n")
-	fmt.Printf("Host %s.axs\n  ProxyCommand %q proxy %s\n", name, exe, name)
-	hn, _, _ := net.SplitHostPort(addr.Addr)
-	if n := len(h.SSH); n > 0 {
-		user, host, ok := strings.Cut(h.SSH[n-1], "@")
-		if !ok {
-			user, host = "", h.SSH[n-1]
-		} else {
-			fmt.Printf("  User %s\n", user)
+	block := sshBlock(exe, name, addr, h)
+	if *install {
+		if err := editSSHConfig(*file, name, block); err != nil {
+			die(err)
 		}
-		hn = host
+		fmt.Printf("Added %s.axs to %s. Use it wherever you would use %s.\n", name, *file, name)
+		return
 	}
-	fmt.Printf("  HostKeyAlias %s\n  ServerAliveInterval 0\n", hn)
+	fmt.Printf("# axs ssh-config %s --install adds this to your ssh config. Then use: ssh %s.axs\n", name, name)
+	fmt.Printf("# ssh, scp, rsync, git, VS Code, Claude and Codex then survive dropped connections.\n%s", block)
+}
+
+func sshBlock(exe, name string, addr ident.Address, h hostEntry) string {
+	b := fmt.Sprintf("Host %s.axs\n", name)
+	user, hn, alias := "", "", ""
+	if n := len(h.SSH); n > 0 {
+		var ok bool
+		if user, hn, ok = strings.Cut(h.SSH[n-1], "@"); !ok {
+			user, hn = "", user
+		}
+		// The alias has another name, so what the user's config says about the
+		// original one must be carried over.
+		out, _ := exec.Command("ssh", append([]string{"-G"}, h.SSH...)...).Output()
+		for _, l := range strings.Split(string(out), "\n") {
+			k, v, _ := strings.Cut(strings.TrimSpace(l), " ")
+			switch k {
+			case "user":
+				user = v
+			case "identityfile", "certificatefile", "identityagent":
+				b += fmt.Sprintf("  %s %q\n", map[string]string{"identityfile": "IdentityFile", "certificatefile": "CertificateFile",
+					"identityagent": "IdentityAgent"}[k], v)
+			case "identitiesonly":
+				b += "  IdentitiesOnly " + v + "\n"
+			case "hostname":
+				hn = v
+			case "hostkeyalias":
+				alias = v
+			}
+		}
+	}
+	if hn == "" {
+		hn, _, _ = net.SplitHostPort(addr.Addr)
+	}
+	if alias == "" {
+		alias = hn
+	}
+	if user != "" {
+		b += "  User " + user + "\n"
+	}
+	b += fmt.Sprintf("  HostName %s\n  HostKeyAlias %s\n", hn, alias)
+	// A full path and AXS_HOME, because desktop apps start without the shell's settings.
+	b += fmt.Sprintf("  ProxyCommand %s proxy %s\n", proxyProgram(exe), name)
+	// axs keeps the connection through an outage. ssh's own timer would end it.
+	return b + "  ServerAliveInterval 0\n"
+}
+
+func proxyProgram(exe string) string {
+	// ssh hands the line to a shell and expands % in it.
+	q := strings.ReplaceAll(strconv.Quote(exe), "%", "%%")
+	if h := os.Getenv("AXS_HOME"); h != "" && runtime.GOOS != "windows" {
+		return "env AXS_HOME=" + strings.ReplaceAll(shellQuote(h), "%", "%%") + " " + q
+	}
+	return q
+}
+
+// editSSHConfig replaces the block for name at the end of the file, and leaves
+// everything else as it is.
+func editSSHConfig(file, name, block string) error {
+	begin, end := "# axs begin "+name+"\n", "# axs end "+name+"\n"
+	old, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	s := string(old)
+	if i := strings.Index(s, begin); i >= 0 {
+		j := strings.Index(s, end)
+		if j < i {
+			return fmt.Errorf("%s: the axs block for %s has no end line", file, name)
+		}
+		s = s[:i] + s[j+len(end):]
+	}
+	if block != "" {
+		if s != "" && !strings.HasSuffix(s, "\n") {
+			s += "\n"
+		}
+		s += begin + block + end
+	}
+	if s == string(old) {
+		return nil
+	}
+	if r, err := filepath.EvalSymlinks(file); err == nil { // keep a link to a dotfiles folder
+		file = r
+	}
+	mode := os.FileMode(0o600)
+	if st, err := os.Stat(file); err == nil {
+		mode = st.Mode().Perm()
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file+".axs-tmp", []byte(s), mode); err != nil {
+		return err
+	}
+	return os.Rename(file+".axs-tmp", file)
 }

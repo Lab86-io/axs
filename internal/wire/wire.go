@@ -262,6 +262,11 @@ type TCPParams struct {
 	From int64  `json:"from"`           // offset of the first byte about to be sent
 }
 
+// JoinParams names the port where the client waits to be called back.
+type JoinParams struct {
+	Port uint16 `json:"port"`
+}
+
 type ListenParams struct {
 	Listen string `json:"listen"` // names the listener across reconnects
 	Addr   string `json:"addr"`

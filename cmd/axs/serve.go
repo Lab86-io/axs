@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -41,27 +43,127 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
-	pc, err := net.ListenPacket("udp", *listen)
-	if err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	saveFile(pidPath(), os.Getpid())
+	port, onTailnet := tailscalePort(*listen)
+	for err == nil && ctx.Err() == nil {
+		at, serving, done := *listen, ctx, func() {}
+		if onTailnet { // Tailscale may start after us, stop, or change its address
+			var ip netip.Addr
+			if ip, err = waitForTailscale(ctx); err != nil {
+				break
+			}
+			at = net.JoinHostPort(ip.String(), port)
+			serving, done = context.WithCancel(ctx)
+			go func() { waitForLoss(serving, ip); done() }()
+		}
+		err = serveAt(serving, s, at, !*noTCP)
+		done()
+	}
+	s.Close()
+	if err != nil && ctx.Err() == nil {
 		die(err)
 	}
+}
+
+// serveAt answers at one address until ctx ends.
+func serveAt(ctx context.Context, s *server.Server, at string, tcp bool) error {
+	pc, err := net.ListenPacket("udp", at)
+	if err != nil {
+		return err
+	}
+	defer pc.Close()
 	var tl net.Listener
-	if !*noTCP {
+	if tcp {
 		// The same port over TCP, for networks that block UDP.
 		if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
 			fmt.Fprintf(os.Stderr, "axs: no TCP fallback: %v\n", err)
+			tl = nil
+		} else {
+			defer tl.Close()
 		}
 	}
 	saveFile(filepath.Join(stateDir(), "listen.json"), pc.LocalAddr().String())
-	saveFile(pidPath(), os.Getpid())
 	fmt.Println(address(s.Key(), pc.LocalAddr().String()))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	err = s.Serve(ctx, pc, tl)
-	s.Close()
-	if err != nil {
-		die(err)
+	return s.Serve(ctx, pc, tl)
+}
+
+// tailscalePort understands "tailscale" and "tailscale:PORT" as a place to
+// listen: only on this machine's Tailscale address, where nobody outside the
+// tailnet can even see the port.
+func tailscalePort(listen string) (port string, ok bool) {
+	name, port, given := strings.Cut(listen, ":")
+	if !given {
+		port = strconv.Itoa(wire.DefaultPort)
 	}
+	return port, name == "tailscale"
+}
+
+func waitForTailscale(ctx context.Context) (netip.Addr, error) {
+	for n := 0; ; n++ {
+		t, err := tailnet.Read(ctx)
+		if err == nil && assigned(t.Self.Addrs[0]) {
+			return t.Self.Addrs[0], nil
+		}
+		if n == 0 {
+			fmt.Fprintln(os.Stderr, "axs: waiting for Tailscale")
+		}
+		select {
+		case <-ctx.Done():
+			return netip.Addr{}, ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// waitForLoss returns when this machine no longer has the address.
+func waitForLoss(ctx context.Context, ip netip.Addr) {
+	for assigned(ip) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func assigned(ip netip.Addr) bool {
+	as, err := net.InterfaceAddrs()
+	for _, a := range as {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr() == ip {
+			return true
+		}
+	}
+	return err != nil // better to keep serving than to stop over a failed check
+}
+
+// local turns a place to listen into an address this machine can dial.
+func local(listen string) (string, error) {
+	if port, ok := tailscalePort(listen); ok {
+		t, err := tailnet.Read(context.Background())
+		if err != nil {
+			return "", err
+		}
+		return net.JoinHostPort(t.Self.Addrs[0].String(), port), nil
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", err
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
+// dialLocal connects to the server on this machine.
+func dialLocal(listen string, limit time.Duration) (net.Conn, error) {
+	at, err := local(listen)
+	if err != nil {
+		return nil, err
+	}
+	return net.DialTimeout("tcp", at, limit)
 }
 
 func address(key, at string) ident.Address {
@@ -81,6 +183,10 @@ func cmdAddress(fs *flag.FlagSet, in []string) {
 	}
 	if *listen == "" {
 		*listen = runningAt()
+	} else if _, ok := tailscalePort(*listen); ok {
+		if *listen, err = local(*listen); err != nil {
+			die(err)
+		}
 	}
 	fmt.Println(address(id.Pub, *listen))
 }
@@ -99,11 +205,7 @@ func runningAt() string {
 // end, so ssh is only a wire here.
 func cmdPipe(fs *flag.FlagSet, in []string) {
 	parse(fs, in)
-	_, port, err := net.SplitHostPort(runningAt())
-	if err != nil {
-		die(err)
-	}
-	nc, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 5*time.Second)
+	nc, err := dialLocal(runningAt(), 5*time.Second)
 	if err != nil {
 		die(fmt.Errorf("no axs server is running here: %w", err))
 	}
@@ -175,10 +277,6 @@ func startBackground(listen string) error {
 	}
 	died := make(chan error, 1)
 	go func() { died <- cmd.Wait() }()
-	_, port, err := net.SplitHostPort(listen)
-	if err != nil {
-		return err
-	}
 	for range 100 {
 		select {
 		case <-died:
@@ -187,7 +285,7 @@ func startBackground(listen string) error {
 			return fmt.Errorf("the server did not start: %s", strings.TrimPrefix(l[len(l)-1], "axs: "))
 		case <-time.After(50 * time.Millisecond):
 		}
-		if nc, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), time.Second); err == nil {
+		if nc, err := dialLocal(listen, time.Second); err == nil {
 			nc.Close()
 			return nil
 		}
