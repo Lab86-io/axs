@@ -259,6 +259,42 @@ func TestPortableTunnel(t *testing.T) {
 	t.Fatalf("%s not in %+v", port, ports)
 }
 
+// Input that breaks off must not look complete.
+func TestPortableTruncatedStdin(t *testing.T) {
+	_, c, _ := setup(t)
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	go func() {
+		pw.Write([]byte("half of the data"))
+		time.Sleep(400 * time.Millisecond)
+		drop(c)
+	}()
+	var out bytes.Buffer
+	r, err := c.Run(ctxT(t), self("count"), Streams{Stdin: pr, Stdout: &out, Stderr: io.Discard})
+	if err != nil || r.Reason != "stdin_aborted" || out.Len() != 0 {
+		t.Fatalf("%+v %v %q", r, err, out.String())
+	}
+}
+
+// The programs of Git for Windows look closely at the handles they are given.
+func TestWindowsUnixTools(t *testing.T) {
+	bin := filepath.Join(os.Getenv("ProgramFiles"), "Git", "usr", "bin")
+	if _, err := os.Stat(filepath.Join(bin, "cat.exe")); runtime.GOOS != "windows" || err != nil {
+		t.Skip("needs Git for Windows")
+	}
+	_, c, _ := setup(t)
+	in := bytes.Repeat([]byte("0123456789abcde\n"), 20_000)
+	r, err := c.Exec(ctxT(t), NewID(), wire.ExecParams{Argv: []string{filepath.Join(bin, "cat.exe")}, View: wire.View{WaitMs: 20_000}},
+		func() io.Reader { return bytes.NewReader(in) })
+	if err != nil || r.ExitCode == nil || *r.ExitCode != 0 || r.Stdout.Size != int64(len(in)) {
+		t.Errorf("%+v %+v %+v %v", r, r.Stdout, r.Stderr, err)
+	}
+	r = mustExec(t, c, wire.ExecParams{Argv: []string{filepath.Join(bin, "bash.exe"), "-c", "echo one; echo two >&2; (echo three); /usr/bin/echo four"}})
+	if *r.ExitCode != 0 || r.Stdout.Data != "one\nthree\nfour\n" || r.Stderr.Data != "two\n" {
+		t.Errorf("%+v %+v %+v", r, r.Stdout, r.Stderr)
+	}
+}
+
 func TestWindowsBatchArguments(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows only")

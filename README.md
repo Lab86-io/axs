@@ -18,8 +18,6 @@ This is a recording of both programs on one emulated link: about 120 ms there an
 | Any Linux or Mac, without root | `curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh \| sh` |
 | Windows, in PowerShell | `irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 \| iex` |
 | Scoop | `scoop install https://lab86-io.github.io/axs/scoop/axs.json` |
-| npm | `npm install -g axs-shell` |
-| uv or pipx | `uv tool install axs-shell` |
 | mise | `mise use -g github:Lab86-io/axs` |
 | Nix | `nix profile install github:Lab86-io/axs` |
 | Go | `go install github.com/Lab86-io/axs/cmd/axs@latest` |

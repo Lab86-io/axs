@@ -77,7 +77,8 @@ broke after the request was sent. If the command has a job, the error names it, 
 - Predicted typing (section 8.7)
 - Terminals without a screen on the host (`raw`)
 
-It is tested on Linux and macOS against servers of version 0.3 and 0.4.
+It is tested on Linux, macOS and Windows against version 0.4 of the server, and also
+works with 0.3.
 
 ## Tests
 

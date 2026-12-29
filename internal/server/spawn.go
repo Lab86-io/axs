@@ -151,12 +151,11 @@ func (s *Server) spawn(j *job, p *wire.ExecParams) *wire.Error {
 	}
 	// Children write straight to these files. No pipe means no backpressure from
 	// a slow client, and a backgrounded grandchild cannot hold the job open.
-	const flags = os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	stdout, err := os.OpenFile(filepath.Join(j.dir, "stdout"), flags, 0o600)
+	stdout, err := os.OpenFile(filepath.Join(j.dir, "stdout"), spoolFlags, 0o600)
 	if err != nil {
 		return internal(err)
 	}
-	stderr, err := os.OpenFile(filepath.Join(j.dir, "stderr"), flags, 0o600)
+	stderr, err := os.OpenFile(filepath.Join(j.dir, "stderr"), spoolFlags, 0o600)
 	if err != nil {
 		stdout.Close()
 		return internal(err)

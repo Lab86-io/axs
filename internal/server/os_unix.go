@@ -19,6 +19,8 @@ import (
 
 const oNonblock = syscall.O_NONBLOCK
 
+const spoolFlags = os.O_WRONLY | os.O_CREATE | os.O_APPEND
+
 // proc is a started command and everything it starts.
 type proc struct{ cmd *exec.Cmd }
 

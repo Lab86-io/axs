@@ -20,6 +20,10 @@ import (
 
 const oNonblock = 0
 
+// A handle that may only append lacks the right to write data. The programs of
+// Git for Windows and MSYS2 look for that right and write nothing without it.
+const spoolFlags = os.O_WRONLY | os.O_CREATE
+
 // proc is a started command inside a job object, which holds its descendants.
 type proc struct {
 	p   *os.Process

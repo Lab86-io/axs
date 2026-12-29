@@ -21,11 +21,48 @@ macro_rules! host {
     };
 }
 
+/// The basics again, with commands that also work on a Windows host.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_any_system() -> Res {
+    let host = host!();
+    let relay = Relay::to(host.at()).await;
+    let c = host.client_at(relay.port, quic());
+    let (count, sort, sum) = if cfg!(windows) {
+        ("1..30 | % { \"line $_\"; sleep -m 100 }; exit 7", r"C:\Windows\System32\sort.exe", "echo \"got $(40+2)\"\r")
+    } else {
+        ("for i in $(seq 1 30); do echo line $i; sleep 0.1; done; exit 7", "sort", "echo \"got $((40+2))\"\r")
+    };
+    let mut run = c.run(&Command::script(count)).await?;
+    let mut out = Vec::new();
+    let r = while_cutting(&relay, Duration::from_millis(1000), async {
+        while let Some(x) = run.next().await? {
+            out.extend(x.data);
+        }
+        run.wait().await
+    })
+    .await?;
+    assert_eq!(r.exit_code, Some(7));
+    let want: Vec<String> = (1..=30).map(|i| format!("line {i}")).collect();
+    assert_eq!(String::from_utf8(out)?.lines().collect::<Vec<_>>(), want, "each line once and in order");
+
+    let r = c.exec(&Command::new(sort).stdin("b\r\na\r\n")).await?;
+    assert_eq!(text(r.stdout.as_ref()).split_whitespace().collect::<Vec<_>>(), ["a", "b"]);
+
+    let mut t = c.terminal(&Command::login_shell(), Size::new(80, 24)).await?;
+    t.send(sum.as_bytes())?;
+    shows(&mut t, "the sum", |s| s.to_string().contains("got 42")).await;
+    relay.cut();
+    t.send(b"exit 5\r")?;
+    assert_eq!(t.wait().await?.exit_code, Some(5));
+    Ok(())
+}
+
 fn text(o: Option<&Output>) -> String {
     o.unwrap().text()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn commands() -> Res {
     let host = host!();
     for t in BOTH {
@@ -91,6 +128,7 @@ async fn the_same_id_runs_once() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn streams() -> Res {
     let host = host!();
     for t in BOTH {
@@ -205,6 +243,7 @@ fn quic() -> Options {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn a_command_outlives_its_connection() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -232,6 +271,7 @@ async fn a_command_outlives_its_connection() -> Res {
 /// The connection breaks while input still goes out and the application reads
 /// slowly, so that output waits at every place where it can.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn no_output_is_lost_when_input_breaks_off() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -255,6 +295,7 @@ async fn no_output_is_lost_when_input_breaks_off() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn a_result_outlives_its_connection() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -274,6 +315,7 @@ fn hasty() -> Options {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn nobody_knows_what_happened() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -297,6 +339,7 @@ async fn nobody_knows_what_happened() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn a_lost_command_still_runs() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -375,6 +418,7 @@ async fn a_host_that_changes_its_key() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn a_restarted_host() -> Res {
     let mut host = host!();
     let c = host.client(Transport::Quic);
@@ -402,6 +446,7 @@ async fn a_restarted_host() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn blocked_udp() -> Res {
     let host = host!();
     // TCP and UDP have separate ports, so a relay that swallows all UDP needs the
@@ -431,6 +476,7 @@ async fn blocked_udp() -> Res {
 /// A network that lets UDP through at first. The client then has a session ticket
 /// and sends its request into the silence.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn udp_that_stops_working() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -460,6 +506,7 @@ async fn udp_that_stops_working() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn through_another_command() -> Res {
     let host = host!();
     let bin = std::env::var("AXS_BIN").unwrap_or_else(|_| format!("{}/axs", env!("CARGO_TARGET_TMPDIR")));
@@ -527,6 +574,7 @@ async fn shows(t: &mut Terminal, what: &str, is: impl Fn(&Screen) -> bool) -> st
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn terminals() -> Res {
     let host = host!();
     for transport in BOTH {
@@ -557,7 +605,7 @@ async fn terminals() -> Res {
         })
         .await;
         for e in [TerminalEvent::Clipboard(b"hi".to_vec()), TerminalEvent::Notify("look".into())] {
-            assert!(events.contains(&e), "{events:?}"); // hosts may send them in any order
+            assert!(events.contains(&e), "{events:?}"); // hosts before 0.4 sent them in any order
         }
 
         other.send(b"\r")?;
@@ -605,6 +653,7 @@ async fn typing(host: &Host, c: &Client, n: u32, pause: u64) -> Result<(String, 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn typing_while_the_path_dies() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -616,6 +665,7 @@ async fn typing_while_the_path_dies() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn typing_over_tcp_while_it_breaks() -> Res {
     let host = host!();
     let proxy = Proxy::to(host.at()).await;
@@ -635,6 +685,7 @@ async fn typing_over_tcp_while_it_breaks() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn typing_with_loss() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -645,6 +696,7 @@ async fn typing_with_loss() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn typing_into_an_outage() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
@@ -679,6 +731,7 @@ async fn a_program_that_ends_during_an_outage() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn a_terminal_whose_host_restarts() -> Res {
     let mut host = host!();
     let c = host.client(Transport::Quic);
@@ -692,6 +745,7 @@ async fn a_terminal_whose_host_restarts() -> Res {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn many_terminals_share_a_connection() -> Res {
     let host = host!();
     let relay = Relay::to(host.at()).await;
