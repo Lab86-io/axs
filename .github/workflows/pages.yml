@@ -1,12 +1,8 @@
 # Publishes https://lab86-io.github.io/axs/: the website, the apt and dnf
-# repositories with the latest release, and the Scoop manifest.
+# repositories with the latest release, and the Scoop manifest. A release starts it.
 name: pages
 on:
   workflow_dispatch:
-  workflow_call:
-    secrets:
-      PACKAGES_KEY:
-        required: true
 permissions:
   contents: read
 concurrency:

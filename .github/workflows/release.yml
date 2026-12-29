@@ -42,16 +42,18 @@ jobs:
           path: dist
           retention-days: 3
 
-  # The website, with the apt and dnf repositories and the Scoop manifest.
+  # The website, with the apt and dnf repositories and the Scoop manifest. It is
+  # published from main, because GitHub Pages takes nothing from a tag.
   pages:
     needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/pages.yml
-    secrets:
-      PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   image:
     needs: release
