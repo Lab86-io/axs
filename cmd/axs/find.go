@@ -213,7 +213,10 @@ func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) mach
 	var we *wire.Error
 	switch {
 	case err == nil:
-		m.State, m.OS, m.Software, m.MS = ready, i.OS, i.Version, float64(time.Since(t0).Microseconds())/1000
+		m.State, m.Software, m.MS = ready, i.Version, float64(time.Since(t0).Microseconds())/1000
+		if m.OS = i.OS; m.OS == "darwin" { // as Tailscale calls it
+			m.OS = "macOS"
+		}
 	case errors.As(err, &we) && we.Code == "join":
 		m.State = ready
 	case errors.As(err, &we) && we.Code == "unauthorized":

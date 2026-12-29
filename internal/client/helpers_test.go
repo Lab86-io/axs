@@ -170,7 +170,19 @@ func newRelay(t *testing.T, dst string) *relay {
 			if u == nil {
 				u, _ = net.DialUDP("udp", nil, da)
 				up[from.String()] = u
+				type late struct {
+					at time.Time
+					b  []byte
+				}
+				back := make(chan late, 1<<14) // a queue, so that no packet overtakes another
 				go func() {
+					for p := range back {
+						time.Sleep(time.Until(p.at))
+						pc.WriteTo(p.b, from)
+					}
+				}()
+				go func() {
+					defer close(back)
 					rb := make([]byte, 65536)
 					for {
 						n, err := u.Read(rb)
@@ -178,10 +190,10 @@ func newRelay(t *testing.T, dst string) *relay {
 							return
 						}
 						if !r.lost(from.String(), false) {
-							b := bytes.Clone(rb[:n])
 							r.mu.Lock()
-							time.AfterFunc(r.lag, func() { pc.WriteTo(b, from) })
+							lag := r.lag
 							r.mu.Unlock()
+							back <- late{time.Now().Add(lag), bytes.Clone(rb[:n])}
 						}
 					}
 				}()
