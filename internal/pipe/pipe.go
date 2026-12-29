@@ -157,6 +157,9 @@ func (p *Pipe) Close() { p.fail(errClosed) }
 // State returns the offsets a resume request needs.
 func (p *Pipe) State() (recv, from int64) { p.mu.Lock(); defer p.mu.Unlock(); return p.recv, p.base }
 
+// Unknown stands for an offset the peer has not told us yet.
+const Unknown = -1
+
 // Idle is when the pipe last had a link, or zero while it has one.
 func (p *Pipe) Idle() time.Time {
 	p.mu.Lock()
@@ -199,8 +202,8 @@ func (p *Pipe) confirm(n int64) error {
 }
 
 // Attach carries the pipe over st until the link fails or both directions end.
-// Sending starts at peerRecv. The side that opens the stream does not know that
-// yet and passes its own From. It replaces any earlier attachment.
+// Sending starts at peerRecv. The side that opens the stream passes Unknown and
+// starts at the last confirmed byte. It replaces any earlier attachment.
 func (p *Pipe) Attach(st link.Stream, peerRecv int64) error {
 	p.mu.Lock()
 	p.gen++
@@ -209,6 +212,9 @@ func (p *Pipe) Attach(st link.Stream, peerRecv int64) error {
 		go func() { old.CancelRead(); old.CancelWrite() }()
 	}
 	p.cur = st
+	if peerRecv == Unknown { // read here, because a late confirmation may still move it
+		peerRecv = p.base
+	}
 	if peerRecv < p.base && !p.finAcked || p.confirm(peerRecv) != nil {
 		p.cur = nil
 		p.mu.Unlock()

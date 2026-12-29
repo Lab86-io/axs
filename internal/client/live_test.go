@@ -176,10 +176,10 @@ func TestBackAtOnce(t *testing.T) {
 	id := newID(t)
 	h := startHost(t, full(id))
 	rl := newRelay(t, h.addr)
-	rl.lag = 50 * time.Millisecond
+	rl.setLag(50 * time.Millisecond)
 	c := h.via(id, rl.pc.LocalAddr().String(), t.TempDir())
 	c.NoTCP = true
-	l := goLive(t, c, tty(`stty raw -echo; echo ready; exec tr abc 123`))
+	l := goLive(t, c, tty(`stty raw -echo; echo ready; exec cat`))
 	waitFor(t, l, 10*time.Second, "ready")
 	var took []time.Duration
 	for i := range 3 {
@@ -187,7 +187,7 @@ func TestBackAtOnce(t *testing.T) {
 		set := func(f func(string, bool) bool) { rl.mu.Lock(); rl.lose = f; rl.mu.Unlock() }
 		set(func(string, bool) bool { return true })
 		time.Sleep(600 * time.Millisecond)
-		l.Input([]byte{"abc"[i]})
+		l.Input([]byte{"123"[i]})
 		time.Sleep(time.Duration(900+400*i) * time.Millisecond)
 		if s, _, _ := l.View(); strings.Contains(text(s), "123"[:i+1]) {
 			t.Fatal("answered without a network")

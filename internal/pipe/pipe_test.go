@@ -58,10 +58,10 @@ func TestSurvivesCuts(t *testing.T) {
 			if err != nil {
 				continue
 			}
-			ar, af := a.State()
+			ar, _ := a.State()
 			var wg sync.WaitGroup
 			// As in the protocol, a says what it has and b goes by that.
-			wg.Go(func() { a.Attach(sa, af) })
+			wg.Go(func() { a.Attach(sa, Unknown) })
 			wg.Go(func() { b.Attach(sb, ar) })
 			cut := time.AfterFunc(time.Duration(3+mrand.IntN(12))*time.Millisecond, func() { cuts++; x.Close(); y.Close() })
 			wg.Wait()

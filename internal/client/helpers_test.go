@@ -133,6 +133,8 @@ type relay struct {
 	lag  time.Duration                   // added to what the server sends, under mu
 }
 
+func (r *relay) setLag(d time.Duration) { r.mu.Lock(); defer r.mu.Unlock(); r.lag = d }
+
 func (r *relay) lost(from string, up bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

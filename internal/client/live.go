@@ -792,7 +792,7 @@ func (c *Client) Tunnel(ctx context.Context, conn, addr string, nc pipe.Local) e
 		if err == nil {
 			// Do not wait for the answer before sending: it saves a round trip.
 			r := &firstEvent{Stream: st}
-			err = p.Attach(r, from)
+			err = p.Attach(r, pipe.Unknown)
 			ok, refused := r.outcome()
 			if ok {
 				opened, n, lost = true, 0, time.Now()

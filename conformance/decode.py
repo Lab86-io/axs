@@ -126,7 +126,7 @@ def text(rows):
 
 
 if __name__ == "__main__":
-    v = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen.json")))
+    v = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen.json"), encoding="utf-8"))
     empty = dict(w=1, h=1, rows=[[BLANK]], title="", images=[], bells=0, history=0)
     have = {}
     for f in v["frames"]:
