@@ -40,15 +40,16 @@
 </section>
 
 <section class="get" id="install">
-  <h2>Install it, then point it at a machine you can already reach</h2>
+  <h2>Install it, then introduce two machines</h2>
   <dl>
-    <dt>Linux and macOS</dt><dd><code>curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh</code></dd>
+    <dt>Homebrew</dt><dd><code>brew install lab86-io/tap/axs</code></dd>
+    <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh</code></dd>
     <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex</code></dd>
-    <dt>Set up a machine over your ssh login</dt><dd><code>axs up you@robot</code></dd>
-    <dt>Open a terminal on it</dt><dd><code>axs robot</code></dd>
-    <dt>Or, with Tailscale, run this on each machine and skip the rest</dt><dd><code>axs service install --tailnet</code></dd>
+    <dt>On the machine to reach</dt><dd><code>axs pair</code></dd>
+    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD</code></dd>
+    <dt>Open a terminal</dt><dd><code>axs robot</code></dd>
   </dl>
-  <p>No root, no certificates, no configuration file. If port 7422 is closed, axs travels inside ssh instead.</p>
+  <p>There is also a package for <a href="readme.html#install">apt, dnf, npm, uv, Scoop, mise, Nix and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>axs up you@robot</code> does both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
 </section>
 
 <section class="when">
@@ -62,6 +63,10 @@
     <dd>You get the newest screen, never the backlog. Ctrl-C works while output floods past.</dd>
     <dt>you forget what a machine is called</dt>
     <dd>Run <code>axs</code> and type a few letters. It searches your tailnet and your local network, and shows which machines are ready.</dd>
+    <dt>the machine should look into it by itself</dt>
+    <dd><code>axs robot -p "why is the disk full?"</code> gives the prompt to the coding agent that is installed there and prints the answer.</dd>
+    <dt>you copy a folder again</dt>
+    <dd><code>axs cp -r site robot:www</code> sends only what changed, and many files at once.</dd>
     <dt>you scroll up</dt>
     <dd>The lines are in your own terminal, where you expect them. You do not need tmux for that.</dd>
     <dt>you paste a screenshot</dt>
@@ -85,44 +90,51 @@
   <div class="charts">
     <table>
       <caption>Run one command <span>at a 100 ms round trip</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:1164;--m:1164"><i></i>1,164 ms</td></tr>
-      <tr class="ssh"><th>ssh, already open</th><td style="--v:203;--m:1164"><i></i>203 ms</td></tr>
-      <tr class="axs"><th>axs, first time</th><td style="--v:204;--m:1164"><i></i>204 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:104;--m:1164"><i></i>104 ms</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:1163;--m:1163"><i></i>1,163 ms</td></tr>
+      <tr class="ssh"><th>ssh, already open</th><td style="--v:203;--m:1163"><i></i>203 ms</td></tr>
+      <tr class="axs"><th>axs, first time</th><td style="--v:204;--m:1163"><i></i>204 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:103;--m:1163"><i></i>103 ms</td></tr>
     </table>
     <table>
       <caption>See the letter you typed <span>with 5% of packets lost</span></caption>
-      <tr class="ssh"><th>ssh, middle</th><td style="--v:181;--m:598"><i></i>181 ms</td></tr>
-      <tr class="ssh"><th>ssh, worst</th><td style="--v:598;--m:598"><i></i>598 ms</td></tr>
-      <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:598"><i></i>1 ms</td></tr>
-      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:598"><i></i>1 ms</td></tr>
+      <tr class="ssh"><th>ssh, middle</th><td style="--v:169;--m:859"><i></i>169 ms</td></tr>
+      <tr class="ssh"><th>ssh, worst</th><td style="--v:859;--m:859"><i></i>859 ms</td></tr>
+      <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:859"><i></i>1 ms</td></tr>
+      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:859"><i></i>1 ms</td></tr>
     </table>
     <table>
       <caption>Come back <span>after 20 seconds without a network</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:13934;--m:13934"><i></i>13.9 s</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:2065;--m:13934"><i></i>2.1 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:108;--m:13934"><i></i>0.1 s</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:14109;--m:14109"><i></i>14.1 s</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2063;--m:14109"><i></i>2.1 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:107;--m:14109"><i></i>0.1 s</td></tr>
     </table>
     <table>
       <caption>Download 150 MB <span>at 200 Mbit/s and a 100 ms round trip</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:12.0;--m:12.0"><i></i>12.0 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:7.5;--m:12.0"><i></i>7.5 s</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:11.7;--m:11.7"><i></i>11.7 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:7.4;--m:11.7"><i></i>7.4 s</td></tr>
+    </table>
+    <table>
+      <caption>Copy 2,000 small files <span>at a 100 ms round trip</span></caption>
+      <tr class="ssh"><th>rsync over ssh</th><td style="--v:3.1;--m:3.1"><i></i>3.1 s</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:1.5;--m:3.1"><i></i>1.5 s</td></tr>
+      <tr class="ssh"><th>rsync, unchanged</th><td style="--v:1.9;--m:3.1"><i></i>1.9 s</td></tr>
+      <tr class="axs"><th>axs, unchanged</th><td style="--v:0.6;--m:3.1"><i></i>0.6 s</td></tr>
     </table>
     <table>
       <caption>Stop a program that floods the screen <span>at 10 Mbit/s</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:858;--m:858"><i></i>858 ms</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:69;--m:858"><i></i>69 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:84;--m:858"><i></i>84 ms</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:872;--m:872"><i></i>872 ms</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:73;--m:872"><i></i>73 ms</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:63;--m:872"><i></i>63 ms</td></tr>
     </table>
     <table>
       <caption>Data used per second <span>by 12 lines that repaint ten times a second</span></caption>
-      <tr class="ssh"><th>ssh</th><td style="--v:10.5;--m:10.5"><i></i>10.5 kB</td></tr>
-      <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.5"><i></i>2.0 kB</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.5"><i></i>3.0 kB</td></tr>
+      <tr class="ssh"><th>ssh</th><td style="--v:10.4;--m:10.4"><i></i>10.4 kB</td></tr>
+      <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.4"><i></i>2.0 kB</td></tr>
+      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.4"><i></i>3.0 kB</td></tr>
     </table>
   </div>
-  <p>Lose one packet in a hundred, and that download runs at 2.4 Mbit/s over ssh and at 161 over axs.</p>
-  <p>Mosh had the good ideas about typing and screens in 2012, and it still wins the last two. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
+  <p>Lose one packet in a hundred, and that download runs at 3.1 Mbit/s over ssh and at 160 over axs.</p>
+  <p>Mosh had the good ideas about typing and screens in 2012, and it still uses less data. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
   <p>On a fast local network you will not notice a difference from ssh. To see your own numbers, run <code>axs race robot</code>.</p>
 </section>
 

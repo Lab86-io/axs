@@ -1,0 +1,38 @@
+# Describes the deb, rpm, apk and pacman packages. packaging/build.sh fills in
+# the variables.
+name: axs
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: the axs authors <noreply@github.com>
+description: |-
+  Remote shell for people and agents
+  A shell that survives a lost connection, on Linux, macOS and Windows. This one
+  program is the client, the server and an MCP bridge for coding agents.
+homepage: https://github.com/Lab86-io/axs
+license: MIT
+contents:
+  - src: dist/axs-linux-${ARCH}
+    dst: /usr/bin/axs
+    expand: true
+    file_info: {mode: 0755}
+  - src: dist/completions/axs.bash
+    dst: /usr/share/bash-completion/completions/axs
+  - src: dist/completions/_axs
+    dst: /usr/share/zsh/vendor-completions/_axs
+    packager: deb
+  - src: dist/completions/_axs
+    dst: /usr/share/zsh/site-functions/_axs
+    packager: rpm
+  - src: dist/completions/_axs
+    dst: /usr/share/zsh/site-functions/_axs
+    packager: apk
+  - src: dist/completions/_axs
+    dst: /usr/share/zsh/site-functions/_axs
+    packager: archlinux
+  - src: dist/completions/axs.fish
+    dst: /usr/share/fish/vendor_completions.d/axs.fish
+  - src: LICENSE
+    dst: /usr/share/doc/axs/copyright

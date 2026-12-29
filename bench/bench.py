@@ -1,5 +1,5 @@
 """One comparison of ssh, mosh and axs. See run.sh."""
-import json, os, pty, random, re, select, statistics, subprocess, sys, threading, time
+import json, os, pty, random, re, select, shlex, statistics, subprocess, sys, threading, time
 
 os.environ.update(LC_ALL="C.UTF-8", TERM="xterm-256color", HOME="/root", SHELL="/bin/ash")
 SSH = ["ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR"]
@@ -224,6 +224,49 @@ def bulk(loss):
     return {f"download_loss{loss}_mbit_per_s": out}
 
 
+def lan():
+    """Download 600 MB over a link that is faster than the programs, at a 0.5 ms round trip. Mbit/s, start included."""
+    sh("head -c 629145600 /dev/urandom > /root/big")
+    net("delay 0.25ms")
+    out = {}
+    for tool, argv in {"ssh": SSH + [HOST, "cat /root/big"], "axs": ["axs", "read", "h", "/root/big"], "axs_run": ["axs", "run", "h", "--", "cat", "/root/big"]}.items():
+        xs = []
+        for _ in range(3):
+            t = time.monotonic()
+            subprocess.run(argv, stdout=subprocess.DEVNULL, check=True)
+            xs.append(time.monotonic() - t)
+        out[tool] = round(629.1456 * 8 / statistics.median(xs))
+    return {"download_fast_link_mbit_per_s": out}
+
+
+def files():
+    """Copy a folder of 2,000 files of 1 to 8 KiB at a 100 ms round trip over a 200 Mbit/s link, then again with nothing changed. Seconds, median of 3."""
+    for i in range(2000):
+        d = f"/root/src/d{i % 40}"
+        os.makedirs(d, exist_ok=True)
+        with open(f"{d}/f{i}", "wb") as f:
+            f.write(os.urandom(random.randint(1024, 8192)))
+    net("delay 50ms", "rate 200mbit")
+    out = {}
+    for tool, cmd in {
+        "rsync": f"rsync -a -e '{shlex.join(SSH)}' /root/src/ {HOST}:/root/dst/",
+        "tar_ssh": f"tar -C /root/src -cf - . | {shlex.join(SSH + [HOST])} 'mkdir -p dst && tar -C dst -xf -'",
+        "axs": "axs cp -q /root/src/ h:/root/dst",
+    }.items():
+        for name in [tool, tool + "_again"]:
+            xs = []
+            for _ in range(3):
+                if name == tool:
+                    sh("rm -rf /root/dst")
+                t = time.monotonic()
+                sh(cmd)
+                xs.append(time.monotonic() - t)
+                sh("diff -r /root/src /root/dst")
+            if name != "tar_ssh_again":  # tar does not know what is there already
+                out[name] = round(statistics.median(xs), 2)
+    return {"copy_2000_files_s": out}
+
+
 BUILD = r"""
 import sys, time
 w, t0, n = sys.stdout.write, time.time(), 0
@@ -302,4 +345,4 @@ def record():
 
 setup()
 what, args = sys.argv[1], [int(a) for a in sys.argv[2:]]
-print(json.dumps({"start": start, "type": typing, "redraw": redraw, "outage": outage, "stop": stop, "bulk": bulk, "record": record}[what](*args)))
+print(json.dumps({"start": start, "type": typing, "redraw": redraw, "outage": outage, "stop": stop, "bulk": bulk, "lan": lan, "files": files, "record": record}[what](*args)))

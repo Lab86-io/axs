@@ -33,10 +33,12 @@ const usage = `axs - remote shells and commands for people and agents
 Start
   axs                             search your machines and open a terminal on one
   axs find [TEXT] [--json]        list the machines on your tailnet and local network
+  axs pair                        show a code that lets one other machine in
+  axs pair [HOST] CODE            use that code on the other machine
   axs up [USER@]HOST [--tailnet]  set a machine up over your existing ssh login
   axs HOST                        open a terminal that survives a lost connection
-  axs HOST CMD ARG...             run one command
-  axs race HOST                   time axs against ssh on your own link
+  axs HOST CMD ARG...             run one command, or "one quoted command line"
+  axs HOST -p "PROMPT"            have the coding agent on HOST answer a prompt
 
 Terminals (they keep running when you leave)
   axs shell HOST [-- ARGV...]     same as axs HOST
@@ -44,6 +46,13 @@ Terminals (they keep running when you leave)
   axs show FILE|URL               inside a terminal: open it on the viewer's machine
   axs ui                          all machines and terminals in a browser
       --listen ADDR --qr (for a phone)  --keep-link (the same link every time)
+
+Agents
+  axs ask HOST "PROMPT"           open claude, codex, gemini, cursor-agent or opencode there with a prompt
+      -p (print the answer)  --with NAME (or $AXS_AGENT)  --cwd DIR  -- OPTIONS (for the agent)
+      --here (the agent runs on this machine and works on HOST)
+  axs mcp                         MCP server on stdio
+  axs skill                       print instructions to give an agent
 
 Commands
   axs run  HOST [-c SCRIPT | -- ARGV...]    stream output, pass the exit code
@@ -57,6 +66,14 @@ Commands
   axs screen HOST JOB [--settle 300ms]      print a terminal's screen as text
   axs type HOST JOB [--text T] [KEY...]     press keys, then print the screen
 
+Files
+  axs cp FILE... HOST:PATH        copy files and folders there; sends only what changed
+  axs cp HOST:PATH... FILE        copy them here
+  axs read HOST PATH [--offset N] [--limit N]
+  axs write HOST PATH [--if-match SHA|absent] [--mkdirs]   (body on stdin)
+  axs edit HOST PATH --old TEXT --new TEXT [--all] [--if-match SHA]
+  axs ls HOST [PATH]              axs stat HOST PATH
+
 Ports
   axs forward HOST [BIND:]PORT[:TARGET:PORT]...    reach a port on or near HOST
       --auto (every port a program there opens)  --socks PORT
@@ -66,32 +83,23 @@ Ports
   axs ssh-config HOST             config that makes plain ssh survive drops too
       --install (add it to ~/.ssh/config, for "ssh HOST.axs")  --remove
 
-Files
-  axs read HOST PATH [--offset N] [--limit N]
-  axs write HOST PATH [--if-match SHA|absent] [--mkdirs]   (body on stdin)
-  axs edit HOST PATH --old TEXT --new TEXT [--all] [--if-match SHA]
-  axs ls HOST PATH                axs stat HOST PATH
-
-Access
-  axs id                          this machine's key
-  axs host add NAME axs://KEY@ADDR[:PORT] [-- VIA COMMAND...]
+Machines and access
   axs host ls                     axs host rm NAME        axs info HOST
   axs host trust NAME             open what it shows without asking (distrust undoes it)
+  axs host add NAME axs://KEY@ADDR[:PORT] [-- VIA COMMAND...]
+  axs race HOST                   time axs against ssh on your own link
   axs grant HOST KEY --ttl 1h [--op OP] [--exec "git status"] [--path DIR] [--net HOST:PORT]
+  axs id                          this machine's key
+  axs completion bash|zsh|fish|powershell
 
 On the machine you connect to
-  axs serve [--listen :7422 | --listen tailscale]
   axs service install [--listen ADDR] [--tailnet]    axs service uninstall|status
-  axs address                     what clients need to connect
-  axs authorize KEY [--name N] [--op OP] [--exec "CMD ARG"] [--path DIR]
-                    [--net HOST:PORT] [--ttl DUR] [--delegate]
-  axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
+  axs serve [--listen :7422 | --listen tailscale]
   axs authorize                   list who may connect
+  axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
+  axs authorize KEY [--name N]    let in one key; axs address prints what that client needs
   axs revoke KEY|NAME|tailnet
-
-Agents
-  axs mcp                         MCP server on stdio
-  axs skill                       print instructions to give an agent
+      Limits, for pair and authorize: --op OP  --exec "CMD ARG"  --path DIR  --net HOST:PORT  --ttl DUR
 
 HOST is a saved name, a device on your tailnet or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
 In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
@@ -334,6 +342,14 @@ func main() {
 		cmdUp(ctx, fs, in)
 	case "find":
 		cmdFind(ctx, fs, in)
+	case "pair":
+		cmdPair(ctx, fs, in)
+	case "ask":
+		cmdAsk(ctx, fs, in)
+	case "completion":
+		cmdCompletion(fs, in)
+	case "cp":
+		cmdCopy(ctx, fs, in)
 	case "service":
 		cmdService(fs, in)
 	case "race":
@@ -379,14 +395,18 @@ func main() {
 			}
 			die(err)
 		}
-		if len(in) > 0 && in[0] == "--" {
-			in = in[1:]
-		}
-		if len(in) == 0 {
+		switch {
+		case len(in) == 0 || len(in) == 1 && in[0] == "--":
 			cmdShell(ctx, cmd, "", nil)
-			return
+		case in[0] == "-p" || in[0] == "--print":
+			cmdAsk(ctx, fs, append([]string{cmd}, in...))
+		case in[0] == "--":
+			cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe"}, in...))
+		case len(in) == 1 && strings.ContainsAny(in[0], " \t\n|&;<>()$`"):
+			cmdRun(ctx, "run", fs, []string{cmd, "-i=pipe", "-c", in[0]}) // one string with a command line in it, as people give ssh
+		default:
+			cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe", "--"}, in...))
 		}
-		cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe", "--"}, in...))
 	}
 }
 
@@ -433,6 +453,9 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	fs.IntVar(&p.Head, "head", 0, "")
 	fs.IntVar(&p.Tail, "tail", 0, "")
 	a := parse(fs, in)
+	if len(a.pos) == 2 && *script == "" && a.rest == nil { // axs run HOST "make test"
+		a.pos, *script = a.pos[:1], a.pos[1]
+	}
 	a.need(1, cmd+" HOST [-c SCRIPT | -- ARGV...]")
 	switch {
 	case *script != "" && a.rest != nil:
@@ -456,10 +479,7 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		p.Env[k] = v
 	}
 	p.TimeoutMs = timeout.Milliseconds()
-	useStdin := stdin.on(func() bool { // a bare "axs HOST CMD" takes piped input, as ssh does
-		st, err := os.Stdin.Stat()
-		return err == nil && (st.Mode()&os.ModeNamedPipe != 0 || st.Mode().IsRegular())
-	})
+	useStdin := stdin.on(piped) // a bare "axs HOST CMD" takes piped input, as ssh does
 	if cmd == "exec" {
 		p.WaitMs = wait.Milliseconds()
 		if *pty {
@@ -627,8 +647,11 @@ func cmdFiles(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	fs.BoolVar(&p.Mkdirs, "mkdirs", false, "")
 	mode := fs.String("mode", "", "")
 	a := parse(fs, in)
+	if cmd == "ls" && len(a.pos) == 1 {
+		a.pos = append(a.pos, "~")
+	}
 	a.need(2, cmd+" HOST PATH")
-	p.Path = a.pos[1]
+	p.Path = fromHome(a.pos[1])
 	if *mode != "" {
 		if _, err := fmt.Sscanf(*mode, "%o", &p.Mode); err != nil {
 			die(fmt.Errorf("--mode %q is not octal", *mode))

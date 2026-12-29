@@ -50,6 +50,7 @@ type Server struct {
 	jobs  *jobTable
 	ops   opCache
 	tun   tunnels
+	pairs pairGuard
 	fsMu  sync.Mutex // serializes check-then-rename
 
 	auditMu sync.Mutex
@@ -415,6 +416,17 @@ func (s *Server) serveStream(st link.Stream, c *conn, peer string) {
 		r.fail(wire.Refuse("bad_request", "first frame must be a JSON request"))
 		return
 	}
+	if req.Op == "pair" { // from someone we do not know, by design
+		v, e := s.pair(c, peer, &req)
+		if e != nil {
+			s.record(peer, nil, &req, e)
+			r.fail(e)
+			return
+		}
+		s.record(peer, &authz{name: "paired now"}, &req, nil)
+		r.event("result", v)
+		return
+	}
 	a, e := s.admit(peer, c.from, &req)
 	if req.Op == "join" && e != nil && e.Code == "join" {
 		if e = s.join(c, peer, &req); e == nil {
@@ -438,20 +450,23 @@ func (s *Server) admit(peer string, from netip.Addr, req *wire.Request) (*authz,
 	if e != nil {
 		return nil, e
 	}
+	return a, wellFormed(req)
+}
+
+func wellFormed(req *wire.Request) *wire.Error {
 	if req.V != wire.Version {
-		return a, wire.Refuse("bad_version", "server speaks version %d", wire.Version)
+		return wire.Refuse("bad_version", "server speaks version %d", wire.Version)
 	}
 	if !wire.ValidID(req.ID) {
-		return a, wire.Refuse("bad_request", "id must be 16-64 characters of [A-Za-z0-9_-]")
+		return wire.Refuse("bad_request", "id must be 16-64 characters of [A-Za-z0-9_-]")
 	}
 	// Bounds how long a captured 0-RTT packet stays useful. Dedupe records
 	// outlive this window, so a replay is either a duplicate or stale.
 	now := time.Now().UnixMilli()
 	if d := now - req.TS; d > wire.FreshnessMs || d < -wire.FreshnessMs {
-		e := wire.Refuse("stale", "request time differs from server time (%d) by %d ms", now, d)
-		return a, e
+		return wire.Refuse("stale", "request time differs from server time (%d) by %d ms", now, d)
 	}
-	return a, nil
+	return nil
 }
 
 func (s *Server) dispatch(st link.Stream, c *conn, a *authz, req *wire.Request) *wire.Error {
@@ -793,7 +808,7 @@ func (b *bodyReader) Read(p []byte) (int, error) {
 func (s *Server) fsOp(st link.Stream, a *authz, req *wire.Request, p *wire.FSParams) *wire.Error {
 	r := reply{st}
 	need := "fs.read"
-	if req.Op == "fs.write" || req.Op == "fs.edit" {
+	if req.Op == "fs.write" || req.Op == "fs.edit" || req.Op == "fs.mkdir" {
 		need = "fs.write"
 	}
 	if e := a.allowsOp(need); e != nil {
@@ -817,7 +832,9 @@ func (s *Server) fsOp(st link.Stream, a *authz, req *wire.Request, p *wire.FSPar
 	case "fs.stat":
 		out, e = s.fsStat(v, p.Path)
 	case "fs.list":
-		out, e = s.fsList(v, p.Path, p.Limit)
+		out, e = s.fsList(v, p.Path, p.Offset, p.Limit)
+	case "fs.mkdir":
+		out, e = s.fsMkdir(v, p.Path)
 	case "fs.read":
 		res, body, done, e := s.fsRead(v, p)
 		if e != nil {
@@ -835,7 +852,7 @@ func (s *Server) fsOp(st link.Stream, a *authz, req *wire.Request, p *wire.FSPar
 			return e
 		}
 		defer tmp.discard() // a no-op once renamed
-		if tmp.size != p.Size || tmp.sha != p.SHA256 {
+		if tmp.size != p.Size || p.SHA256 != "" && tmp.sha != p.SHA256 {
 			e := wire.Refuse("body_mismatch", "body does not match the declared size and sha256")
 			e.Retry = "same_id"
 			return e

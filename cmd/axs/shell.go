@@ -42,22 +42,32 @@ func latestTerminal(ctx context.Context, host string) string {
 }
 
 func cmdShell(ctx context.Context, host, job string, argv []string) {
+	die(openShell(ctx, host, job, []wire.ExecParams{{Argv: argv}}))
+}
+
+// openShell shows a terminal on the host: job, or the first of the programs that
+// is installed there. It returns only if none could start.
+func openShell(ctx context.Context, host, job string, tries []wire.ExecParams) error {
 	if !term.IsTerminal() {
-		die(errors.New("an interactive session needs a terminal; use axs run"))
+		return errors.New("an interactive session needs a terminal; use axs run")
 	}
 	addr, saved, err := lookup(host)
 	if err != nil {
-		die(err)
+		return err
 	}
 	c := dialEntry(addr, saved)
 	size := term.Size()
 	var p *wire.ExecParams
+	next := func() {
+		p, tries = &tries[0], tries[1:]
+		p.PTY = &size
+	}
 	if job == "" {
-		p = &wire.ExecParams{Argv: argv, PTY: &size}
+		next()
 	}
 	l, err := c.Live(ctx, p, job, size)
 	if err != nil {
-		die(err)
+		return err
 	}
 	asked := false
 	// Until the host answers, the terminal stays normal and Ctrl-C works.
@@ -69,21 +79,27 @@ func cmdShell(ctx context.Context, host, job string, argv []string) {
 		case <-l.Done():
 			_, err := l.Result()
 			var we *wire.Error
-			if errors.As(err, &we) && we.Code == "join" && !asked {
-				asked = true
-				if err = c.Join(ctx); err == nil {
-					l, err = c.Live(ctx, p, job, size)
+			again := missing(err) && len(tries) > 0
+			if again {
+				next()
+			} else if errors.As(err, &we) && we.Code == "join" && !asked {
+				asked, again = true, true
+				err = c.Join(ctx)
+			}
+			if again && (err == nil || missing(err)) {
+				if l, err = c.Live(ctx, p, job, size); err == nil {
+					continue
 				}
 			}
 			if err != nil {
-				die(err)
+				return err
 			}
 		case <-l.Updated():
 			continue
 		case <-time.After(100 * time.Millisecond):
 			if time.Since(t) > 12*time.Second {
 				l.Close()
-				die(&wire.Error{Code: "unreachable", Message: "no answer from " + host + " over UDP or TCP", Executed: wire.ExecNo, Retry: "same_id"})
+				return &wire.Error{Code: "unreachable", Message: "no answer from " + host + " at " + addr.Addr + " over UDP or TCP; if it has a new address, axs find looks for it", Executed: wire.ExecNo, Retry: "same_id"}
 			}
 			continue
 		}
@@ -91,7 +107,7 @@ func cmdShell(ctx context.Context, host, job string, argv []string) {
 	}
 	restore, err := term.Raw()
 	if err != nil {
-		die(err)
+		return err
 	}
 	defer restore()
 	ctx, cancel := context.WithCancel(ctx)
@@ -136,12 +152,13 @@ func cmdShell(ctx context.Context, host, job string, argv []string) {
 		if errors.As(rerr, &we) && we.Code == "no_screen" {
 			fmt.Fprintln(os.Stderr, "axs: the server on "+host+" restarted, which ended this terminal")
 		}
-		die(rerr)
+		return rerr
 	}
 	if r.Reason != "" {
 		fmt.Fprintf(os.Stderr, "axs: %s\n", safe(r.Reason))
 	}
 	os.Exit(exitCode(r))
+	return nil
 }
 
 // upload puts b in a folder on the host and returns its path there.

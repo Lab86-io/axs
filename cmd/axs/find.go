@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,11 +13,16 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
+
+	xterm "golang.org/x/term"
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/link"
 	"github.com/Lab86-io/axs/internal/tailnet"
+	"github.com/Lab86-io/axs/internal/term"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -30,6 +36,8 @@ type machine struct {
 	Software string  `json:"software,omitempty"`
 	MS       float64 `json:"ms,omitempty"` // time for one request
 	Seen     string  `json:"seen,omitempty"`
+
+	was string // its state in the last search, while this one has not reached it
 }
 
 const (
@@ -44,7 +52,12 @@ const (
 
 var ranks = []string{ready, found, stranger, checking, bare, silent, offline}
 
-func rank(m machine) int { return slices.Index(ranks, m.State) }
+func rank(m machine) int {
+	if m.State == checking && m.was != "" {
+		return slices.Index(ranks, m.was)
+	}
+	return slices.Index(ranks, m.State)
+}
 
 func byUse(a, b machine) int {
 	if d := rank(a) - rank(b); d != 0 {
@@ -54,7 +67,8 @@ func byUse(a, b machine) int {
 }
 
 // search looks in the saved hosts, on the tailnet and on the local network. It
-// calls update as it learns more, never twice at once.
+// calls update as it learns more, never twice at once. A machine without a
+// state is not one of its own after all.
 func search(ctx context.Context, update func(machine)) error {
 	saved, err := loadHosts()
 	if err != nil {
@@ -96,9 +110,33 @@ func search(ctx context.Context, update func(machine)) error {
 	var wg sync.WaitGroup
 	silents := map[string]target{} // by key; guarded by mu
 	moved := map[string]string{}   // key to the address it answers at now; guarded by mu
+	devices := make(chan struct{}) // closed once net is known
+	var tn *tailnet.Net
 	for _, t := range known {
 		wg.Go(func() {
+			ctx, cancel := patient(ctx, t.addr.Addr, len(t.h.Via) > 0)
+			defer cancel()
+			var away atomic.Pointer[tailnet.Device]
+			go func() { // Tailscale knows at once that a machine is off
+				select {
+				case <-devices:
+				case <-ctx.Done():
+					return
+				}
+				host, _, _ := net.SplitHostPort(t.addr.Addr)
+				if tn != nil {
+					if d := tn.Named(host); d != nil && !d.Online {
+						away.Store(d)
+						cancel()
+					}
+				}
+			}()
 			m := probe(ctx, t.m, t.addr, t.h)
+			if d := away.Load(); d != nil && m.State == silent {
+				m.State, m.Seen, m.OS = offline, ago(d.Seen), d.OS
+				put(m)
+				return
+			}
 			if m.State == silent {
 				mu.Lock()
 				silents[t.addr.Key] = t
@@ -115,6 +153,9 @@ func search(ctx context.Context, update func(machine)) error {
 				moved[h.Key] = h.At.String()
 				mu.Unlock()
 			}
+			if n != m.Name {
+				put(machine{Name: m.Name}) // already listed under the name it was saved by
+			}
 			return
 		}
 		if _, err := ident.Parse(h.Key); err != nil {
@@ -128,19 +169,16 @@ func search(ctx context.Context, update func(machine)) error {
 		}
 		wg.Go(func() {
 			addr := ident.Address{Key: h.Key, Addr: h.At.String()}
-			if m = probe(ctx, m, addr, hostEntry{}); m.State == silent {
-				m.State = bare
-			}
-			put(m)
+			put(probe(ctx, m, addr, hostEntry{}))
 		})
 	}
 	wg.Go(func() {
 		n, err := tailnet.Read(ctx)
+		tn = n
+		close(devices)
 		if err != nil {
 			return
 		}
-		at := map[netip.AddrPort]*tailnet.Device{}
-		var to []netip.AddrPort
 		for i := range n.Peers {
 			d := &n.Peers[i]
 			if d.Phone() || !d.Mine && !d.Tagged && d.Online || len(d.Addrs) == 0 {
@@ -158,27 +196,29 @@ func search(ctx context.Context, update func(machine)) error {
 				}
 				continue
 			}
-			if mine < 0 {
+			if mine >= 0 {
+				continue // being asked already
+			}
+			put(m)
+			wg.Go(func() {
+				p := netip.AddrPortFrom(d.Addrs[0], wire.DefaultPort)
+				ctx, cancel := patient(ctx, p.String(), false)
+				defer cancel()
+				answered := false
+				link.Who(ctx, []netip.AddrPort{p}, nil, func(h link.Here) { answered = true; heard(m, h, true) })
+				if answered {
+					return
+				}
+				if m.State = bare; !errors.Is(context.Cause(ctx), errRefused) {
+					m.State = silent
+				}
 				put(m)
-			}
-			p := netip.AddrPortFrom(d.Addrs[0], wire.DefaultPort)
-			at[p], to = d, append(to, p)
-		}
-		link.Who(ctx, to, nil, func(h link.Here) {
-			d := at[h.At]
-			if d == nil {
-				return
-			}
-			delete(at, h.At)
-			heard(machine{Name: d.Name, State: checking, Where: "tailscale", OS: d.OS}, h, true)
-		})
-		for _, d := range at {
-			if !slices.ContainsFunc(known, func(t target) bool { return t.m.Name == d.Name }) {
-				put(machine{Name: d.Name, State: bare, Where: "tailscale", OS: d.OS})
-			}
+			})
 		}
 	})
 	wg.Go(func() {
+		ctx, cancel := context.WithTimeout(ctx, nearbyLimit)
+		defer cancel()
 		link.Who(ctx, nil, link.Broadcasts(wire.DefaultPort), func(h link.Here) {
 			heard(machine{Name: safe(h.Name), Where: "network"}, h, false)
 		})
@@ -200,6 +240,38 @@ func search(ctx context.Context, update func(machine)) error {
 		cancel()
 	}
 	return nil
+}
+
+var errRefused = errors.New("nothing listens there")
+
+// patient gives a machine time to answer. A refused connection says at once
+// what silence says late.
+func patient(ctx context.Context, addr string, via bool) (context.Context, context.CancelFunc) {
+	if via { // a command reaches it, in its own time
+		return context.WithCancel(ctx)
+	}
+	ctx, stop := context.WithTimeout(ctx, patience)
+	ctx, cancel := context.WithCancelCause(ctx)
+	go func() {
+		t := time.Now()
+		var d net.Dialer
+		nc, err := d.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			nc.Close()
+		} else if refused(err) {
+			select { // UDP alone may be open
+			case <-time.After(max(time.Since(t)/2, 60*time.Millisecond)):
+				cancel(errRefused)
+			case <-ctx.Done():
+			}
+		}
+	}()
+	return ctx, func() { cancel(nil); stop() }
+}
+
+func refused(err error) bool {
+	var n syscall.Errno
+	return errors.As(err, &n) && (n == syscall.ECONNREFUSED || n == 10061) // the second is Windows
 }
 
 // probe finds out whether this machine may use a host.
@@ -365,7 +437,9 @@ func (m machine) detail() string {
 	switch {
 	case m.MS > 0:
 		return fmt.Sprintf("%.0f ms", m.MS)
-	case m.State == bare || m.State == stranger || m.State == found:
+	case m.State == found:
+		return "axs pair " + m.Name
+	case m.State == bare || m.State == stranger:
 		return "axs up " + m.target()
 	}
 	return m.Seen
@@ -380,7 +454,57 @@ func (m machine) target() string {
 	return m.Name
 }
 
-const searchLimit = 2500 * time.Millisecond
+const (
+	searchLimit = 2500 * time.Millisecond
+	patience    = 1500 * time.Millisecond // for one machine that says nothing
+	nearbyLimit = 400 * time.Millisecond  // for answers from the local network
+)
+
+// The last search is kept, so that the next one has something to show at once.
+func seenPath() string { return filepath.Join(home(), "seen.json") }
+
+func lastSeen() map[string]machine {
+	var ms []machine
+	b, err := os.ReadFile(seenPath())
+	if err != nil || json.Unmarshal(b, &ms) != nil {
+		return map[string]machine{}
+	}
+	all := map[string]machine{}
+	for _, m := range ms {
+		m.Name = safe(m.Name)
+		if m.was, m.MS = m.State, 0; m.State != offline {
+			m.State = checking
+		}
+		all[m.Name] = m
+	}
+	return all
+}
+
+func note(all map[string]machine, m machine) {
+	if m.State == "" {
+		delete(all, m.Name)
+	} else {
+		all[m.Name] = m
+	}
+}
+
+// keep remembers a complete search and drops what it did not see again.
+func keep(all map[string]machine) {
+	ms := []machine{}
+	for n, m := range all {
+		if m.was != "" {
+			delete(all, n)
+			continue
+		}
+		if m.State == checking {
+			m.State = silent
+			all[n] = m
+		}
+		ms = append(ms, m)
+	}
+	slices.SortFunc(ms, byUse)
+	saveFile(seenPath(), ms)
+}
 
 func cmdFind(ctx context.Context, fs *flag.FlagSet, in []string) {
 	asJSON := fs.Bool("json", false, "")
@@ -388,20 +512,28 @@ func cmdFind(ctx context.Context, fs *flag.FlagSet, in []string) {
 	text := strings.Join(a.pos, " ")
 	ctx, cancel := context.WithTimeout(ctx, searchLimit)
 	defer cancel()
-	all := map[string]machine{}
-	if err := search(ctx, func(m machine) { all[m.Name] = m }); err != nil {
+	pick := func(all map[string]machine) (ms []machine) {
+		for _, m := range all {
+			if m.matches(text) {
+				ms = append(ms, m)
+			}
+		}
+		slices.SortFunc(ms, byUse)
+		return ms
+	}
+	all := lastSeen()
+	var live lines
+	if !*asJSON && xterm.IsTerminal(int(os.Stdout.Fd())) {
+		live.draw(table(pick(all)))
+	} else {
+		live.off = true
+	}
+	if err := search(ctx, func(m machine) { note(all, m); live.draw(table(pick(all))) }); err != nil {
 		die(err)
 	}
-	var ms []machine
-	for _, m := range all {
-		if m.State == checking {
-			m.State = silent
-		}
-		if m.matches(text) {
-			ms = append(ms, m)
-		}
-	}
-	slices.SortFunc(ms, byUse)
+	keep(all)
+	ms := pick(all)
+	live.draw(nil)
 	if *asJSON {
 		for _, m := range ms {
 			printJSON(os.Stdout, m)
@@ -409,12 +541,41 @@ func cmdFind(ctx context.Context, fs *flag.FlagSet, in []string) {
 		return
 	}
 	if len(ms) == 0 {
-		fmt.Fprintln(os.Stderr, "Nothing found. Set a machine up over ssh with: axs up [USER@]HOST")
+		fmt.Fprintln(os.Stderr, "Nothing found. Set a machine up over ssh with axs up [USER@]HOST, or run axs pair there.")
 		os.Exit(1)
 	}
 	for _, l := range table(ms) {
 		fmt.Println(l)
 	}
+}
+
+// lines is text on a terminal that is drawn again in place.
+type lines struct {
+	off bool
+	n   int
+}
+
+func (l *lines) draw(now []string) {
+	if l.off {
+		return
+	}
+	z := term.Size()
+	if len(now) > int(z.Rows)-2 {
+		now = now[:max(int(z.Rows)-2, 0)]
+	}
+	var b strings.Builder
+	if l.n > 0 {
+		fmt.Fprintf(&b, "\x1b[%dA", l.n)
+	}
+	b.WriteString("\r\x1b[J")
+	for _, t := range now {
+		if r := []rune(t); len(r) >= int(z.Cols) {
+			t = string(r[:max(int(z.Cols)-1, 0)]) // a wrapped line would upset the count
+		}
+		b.WriteString(t + "\n")
+	}
+	l.n = len(now)
+	os.Stdout.WriteString(b.String())
 }
 
 // table lines the machines up in columns.

@@ -1,6 +1,6 @@
 # AXS/0: Agent eXecution Shell
 
-Status: draft 0.3, December 2026. "Must" and "must not" are requirements. Draft 0.3 adds discovery (2.4), the `join` operation (11.2) and keys in datagrams (8.4) to draft 0.2.
+Status: draft 0.4, December 2026. "Must" and "must not" are requirements. Draft 0.4 adds pairing (11.3) and what copying folders needs (10) to draft 0.3.
 
 AXS opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
 
@@ -67,7 +67,7 @@ A client can ask whether a server is at an address, or send the question to a br
 
 `00` `axs who 0` `0A`, 8 random bytes, then zeros.
 
-The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.3.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
+The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.4.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
 
 - An answer must not be longer than the question. Otherwise a server could be used to flood someone else.
 - A server should answer private, link-local and tailnet addresses only.
@@ -142,7 +142,7 @@ Every error answers two questions: did it happen, and may I retry?
 
 Codes:
 
-- Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal` `join` `join_failed`
+- Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal` `join` `join_failed` `not_pairing` `pair_failed`
 - Jobs: `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
 - Files: `not_found` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
 - Tunnels: `connect_failed` `listen_failed` `no_such_conn` `too_many_connections` `reset`
@@ -317,9 +317,13 @@ An `error` event reports that one end's connection broke. What that end sent bef
 Paths are absolute or start with `~/`.
 
 - `fs.read` (`path`, `offset`, `limit`): a result, then exactly `length` bytes. Files up to 32 MiB include a `sha256` of the whole file.
-- `fs.write` (`path`, `size`, `sha256`, `if_match`, `mode`, `mkdirs`): replaces the file atomically after checking the body against `size` and `sha256`. `if_match` is the expected current hash, or `absent`.
+- `fs.write` (`path`, `size`, `sha256`, `if_match`, `mode`, `mkdirs`, `mtime`): replaces the file atomically after checking the body against `size`, and against `sha256` if it is given. The result always holds the `sha256` of what was written. `if_match` is the expected current hash, or `absent`. `mtime`, in Unix milliseconds, is the time to give the file. A request with `mtime` is part of a copy that can be repeated, so the server does not need to flush each file to disk.
 - `fs.edit` (`path`, `old`, `new`, `all`, `if_match`): replaces exact text. It fails if `old` is missing, or occurs more than once without `all`.
-- `fs.stat`, `fs.list`.
+- `fs.mkdir` (`path`): makes a folder and those above it. An existing folder is no error.
+- `fs.stat` (`path`): describes a file without following a link.
+- `fs.list` (`path`, `offset`, `limit`): the entries of a folder in the order of their names, each with `name`, `kind`, `size`, `mtime` and the permission bits as `mode`. `more` counts the entries that did not fit. Ask for those with a higher `offset`.
+
+To copy a folder, a client lists the target, skips every file whose size and time already match, and sends the others as separate requests at the same time. That needs no operation of its own.
 
 `info` describes the host and what the calling key may do.
 
@@ -361,6 +365,28 @@ On a network that proves which device has which address, such as a tailnet, a se
 4. The server saves the key together with the device's addresses. It accepts the key from those addresses only, and only while the rule that let it in exists. The client then repeats its first request.
 
 The server must refuse its own address, because other users of the same machine have it too. It must refuse devices that are shared by another account or have no owner. A key or device that the owner removed must not be able to join again. If the call back fails, the error is `join_failed`.
+
+### 11.3 Pairing
+
+Two machines that share nothing yet can be introduced with a short code that a person carries from one to the other. No key has to be copied or compared.
+
+1. The host makes a code of 8 random characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` and shows it as `XXXX-XXXX`. It is good for one client, for at most 10 minutes and for at most 5 wrong tries. Before use, both sides turn letters into capitals and drop everything that is not in the alphabet.
+2. The client connects without knowing the host's key. It must not send early data or use a session ticket. Once the handshake is complete, both sides compute, for this connection only:
+
+   - `salt`: 32 bytes from the TLS exporter with the label `EXPORTER-axs-pair` and an empty context
+   - `k`: Argon2id of the code with this salt, 3 passes, 64 MiB, 4 lanes, 32 bytes (RFC 9106, second recommended option)
+   - `proof(who)`: HMAC-SHA256 with key `k` over `axs pair `, `who`, a newline, the host's key, a newline and the client's key, with keys written as in section 3
+
+3. The client sends the operation `pair` with `{"proof": …, "name": "laptop"}`, where `proof` is `proof("client")` in unpadded base64url.
+4. The host checks the proof. It then saves the client's key with the permissions that its owner chose, uses up the code, and answers `{"proof": …, "name": "robot"}` with `proof("host")`.
+5. The client must check that proof before it saves the host's key.
+
+The code is weak, so the design leaves no time to guess it. The salt depends on the connection, so nothing can be prepared, and someone in the middle has two connections with two different salts and cannot pass a proof along. Whoever receives a client's proof can test guesses against it, at 64 MiB each, but a found code is worth nothing after 10 minutes or once it was used.
+
+- The host must compute one proof at a time, and none while no code is open.
+- The answer may get lost. Until the code expires, the host must therefore accept it again from the key that used it, and from no other.
+- A host with an open code adds `"pairing": true` to its answers in section 2.4.
+- Errors are `not_pairing` when no code is open and `pair_failed` when the code is wrong.
 
 ## 12. Security notes
 

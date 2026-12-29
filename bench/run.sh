@@ -7,11 +7,15 @@
 # bench/run.sh record makes the recording on the website instead.
 set -e
 cd "$(dirname "$0")/.."
+if [ $# = 0 ]; then
+  bench/run.sh start type:0 type:5 redraw outage:5 $(for i in 1 2 3 4 5 6 7 8 9; do echo outage:20:$i; done) stop bulk:0 bulk:1 files >/dev/null
+  exec bench/run.sh lan # by itself, because it needs all the processors
+fi
 arch=$(docker version -f '{{.Server.Arch}}')
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"; docker rm -f $(docker ps -aq --filter label=axs-bench) >/dev/null 2>&1 || true' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "$tmp/axs" ./cmd/axs
-printf 'FROM alpine:3\nRUN apk add -q openssh mosh iproute2 python3\nCOPY axs /usr/local/bin/axs\nCOPY bench.py /bench.py\n' > "$tmp/Dockerfile"
+printf 'FROM alpine:3\nRUN apk add -q openssh mosh rsync iproute2 python3\nCOPY axs /usr/local/bin/axs\nCOPY bench.py /bench.py\n' > "$tmp/Dockerfile"
 cp bench/bench.py "$tmp/"
 docker build -q -t axs-bench "$tmp" >/dev/null
 if [ "$1" = record ]; then # nine recordings, of which the one with ssh's median recovery is kept
@@ -23,7 +27,7 @@ if [ "$1" = record ]; then # nine recordings, of which the one with ssh's median
   exec go run ./bench/replay "$tmp"/?.json > site/replay.json
 fi
 pids=
-for t in ${*:-start type:0 type:5 redraw outage:5 $(for i in 1 2 3 4 5 6 7 8 9; do echo outage:20:$i; done) stop bulk:0 bulk:1}; do
+for t in "$@"; do
   docker run --rm --init --label axs-bench --cap-add NET_ADMIN axs-bench python3 /bench.py $(echo $t | tr : ' ') > "$tmp/$t.json" 2> "$tmp/$t.err" &
   pids="$pids $!"
 done

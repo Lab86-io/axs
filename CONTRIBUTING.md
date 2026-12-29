@@ -4,7 +4,7 @@
 
 1. **Use it on Windows** and report what breaks. So far only the tests have run there.
 2. **Try to break it.** [SECURITY.md](SECURITY.md) lists what it promises.
-3. **Write a second implementation** from [SPEC.md](SPEC.md), or part of one. Where the text left you guessing, open an issue. That is a bug in the text.
+3. **Write another implementation** from [SPEC.md](SPEC.md), or part of one. The [Rust client](rust) was written from it. Where the text left you guessing, open an issue. That is a bug in the text.
 4. **Run `axs race` and `bench/run.sh`** on connections and machines unlike ours, and share the results, especially where axs loses.
 
 ## Changing the code
@@ -13,6 +13,7 @@
 go test -race ./...
 go vet ./... && GOOS=windows go vet ./... && GOOS=linux go vet ./...
 python3 conformance/decode.py
+cargo test --manifest-path rust/Cargo.toml     # needs Go too: it tests against the real server
 ```
 
 - A bug fix comes with a test that fails without it.
@@ -21,3 +22,20 @@ python3 conformance/decode.py
 - New dependencies need a good reason. This program runs commands on other people's machines.
 
 The code is in `internal/`: `link` (QUIC and TCP), `wire` (messages), `screen` (terminal state and its encoding), `server`, `client`, `term` (your terminal), `tailnet` (what Tailscale knows about devices) and `pipe` (tunnels that survive drops). `internal/quic` is a copy of quic-go with another congestion control. Change nothing there except `bbr.go`, and use `scripts/vendor-quic.sh` to update it. `cmd/axs` is the command line.
+The Rust client library is in `rust/`.
+
+## Releasing
+
+1. Change the version in `internal/wire/wire.go` and `rust/Cargo.toml`, and commit.
+2. Push a tag such as `v0.4.0`. The [release workflow](.github/workflows/release.yml) builds and signs everything and publishes it.
+
+`packaging/` makes the packages, and the test workflow builds them for every change. After a change to `go.mod`, the Nix build fails and prints the new `vendorHash` for `flake.nix`.
+
+The workflow needs these secrets in the repository:
+
+| Secret | What for |
+|---|---|
+| `PACKAGES_KEY` | The private GPG key that signs the apt and dnf repositories |
+| `TAP_KEY` | A deploy key that may write to `Lab86-io/homebrew-tap` |
+
+npm, PyPI and crates.io trust the workflow itself, without a secret. Set the variables `PUBLISH_NPM`, `PUBLISH_PYPI` and `PUBLISH_CRATE` to `yes` once the package there lists `release.yml` as its trusted publisher.

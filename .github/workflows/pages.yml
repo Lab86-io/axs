@@ -1,0 +1,51 @@
+# Publishes https://lab86-io.github.io/axs/: the website, the apt and dnf
+# repositories with the latest release, and the Scoop manifest.
+name: pages
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      PACKAGES_KEY:
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: pages
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends apt-utils createrepo-c rpm gnupg
+      - run: |
+          test -n "$PACKAGES_KEY"
+          version=$(gh release view --json tagName --jq .tagName)
+          mkdir -p files dist
+          gh release download "$version" -D files -p '*.deb' -p '*.rpm' -p '*.exe' -p SHA256SUMS
+          (cd files && sha256sum --check --ignore-missing SHA256SUMS)
+          scripts/site.sh dist/site
+          packaging/repos.sh files dist/site https://lab86-io.github.io/axs
+          mkdir -p dist/site/scoop
+          python3 packaging/scoop.py "${version#v}" files > dist/site/scoop/axs.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/site
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy

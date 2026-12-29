@@ -22,11 +22,7 @@ if [ -n "$url" ]; then
   chmod +x dist/install.sh
 fi
 # The website, ready to be served from any folder.
-cp -R site dist/site
-rm -r dist/site/pages
-mkdir -p dist/site/conformance
-cp conformance/screen.json conformance/decode.py dist/site/conformance/
-go -C site/pages run . "$PWD/dist/site"
+scripts/site.sh dist/site
 if [ -n "$url" ]; then
   for f in index.html readme.html; do sed "s|https://github.com/Lab86-io/axs/releases/latest/download|$url|g" "dist/site/$f" > dist/tmp && cat dist/tmp > "dist/site/$f"; done
   rm dist/tmp

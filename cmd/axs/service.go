@@ -28,22 +28,15 @@ func cmdService(fs *flag.FlagSet, in []string) {
 	if len(a.pos) != 1 {
 		die(errors.New("usage: axs service install [--listen ADDR] [--tailnet] | uninstall | status"))
 	}
-	exe, err := os.Executable()
+	exe, err := program()
 	if err != nil {
 		die(err)
-	}
-	if r, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = r
 	}
 	m := manager()
 	switch a.pos[0] {
 	case "install":
 		if *listen == "" {
-			*listen = defaultListen()
-			if _, err := tailnet.Read(context.Background()); err == nil {
-				*listen = "tailscale" + *listen
-				fmt.Fprintln(os.Stderr, "axs: listening only on Tailscale; to listen everywhere, add --listen "+defaultListen())
-			}
+			*listen = usualListen()
 		}
 		if *open {
 			if err := authorize(server.AuthEntry{Key: server.Tailnet, Caps: wire.Caps{Ops: []string{"*"}}, Delegate: true}); err != nil {
@@ -64,6 +57,49 @@ func cmdService(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
+}
+
+// program is the path of this program to write down for later. Package managers
+// such as Homebrew keep each version in a folder of its own, which goes away
+// with the next one, and a link on the PATH that stays.
+func program() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	if p, err := exec.LookPath("axs"); err == nil && filepath.IsAbs(p) {
+		if r, err := filepath.EvalSymlinks(p); err == nil && r == exe {
+			return p, nil
+		}
+	}
+	return exe, nil
+}
+
+// usualListen prefers Tailscale, where nobody else can even see the port.
+func usualListen() string {
+	if _, err := tailnet.Read(context.Background()); err != nil {
+		return defaultListen()
+	}
+	fmt.Fprintln(os.Stderr, "axs: listening only on Tailscale; to listen everywhere, run: axs service install --listen "+defaultListen())
+	return "tailscale" + defaultListen()
+}
+
+// startService installs the service and returns where it listens.
+func startService(listen string) (string, error) {
+	exe, err := program()
+	if err != nil {
+		return "", err
+	}
+	if listen == "" {
+		listen = usualListen()
+	}
+	if err := manager().install(exe, listen); err != nil {
+		return "", err
+	}
+	return runningAt(), nil
 }
 
 type serviceManager interface {

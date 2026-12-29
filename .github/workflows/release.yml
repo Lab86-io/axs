@@ -1,10 +1,13 @@
-# Push a tag such as v0.2.0 to publish a release.
+# Push a tag such as v0.4.0 to publish a release everywhere. CONTRIBUTING.md
+# lists the keys that this needs.
 name: release
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: read
+env:
+  VERSION: ${{ github.ref_name }}
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -21,12 +24,134 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # "go install" takes the version from the source, so it has to agree.
+      - run: test "$(go run ./cmd/axs version)" = "axs/${VERSION#v}"
       - run: go test ./...
-      - run: scripts/build.sh "${GITHUB_REF_NAME#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+      - run: scripts/build.sh "${VERSION#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
+      - run: packaging/build.sh "${VERSION#v}"
       # Anyone can check where a file came from with "gh attestation verify".
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/axs-*
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/axs-* dist/install.* dist/SHA256SUMS
+      - run: gh release create "$VERSION" --verify-tag --generate-notes dist/axs-* dist/install.* dist/SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  # The website, with the apt and dnf repositories and the Scoop manifest.
+  pages:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    secrets:
+      PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
+
+  image:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --driver docker-container
+          docker buildx build --push --platform linux/amd64,linux/arm64 -f packaging/Dockerfile \
+            -t ghcr.io/lab86-io/axs:latest -t "ghcr.io/lab86-io/axs:${VERSION#v}" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/Lab86-io/axs" \
+            --label org.opencontainers.image.source=https://github.com/Lab86-io/axs .
+        env:
+          TOKEN: ${{ github.token }}
+
+  homebrew:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Lab86-io/homebrew-tap
+          ssh-key: ${{ secrets.TAP_KEY }}
+          path: tap
+      - run: |
+          mkdir -p tap/Formula
+          cp dist/homebrew/axs.rb tap/Formula/axs.rb
+          cd tap
+          git add Formula/axs.rb
+          git -c user.name="axs release" -c user.email="noreply@github.com" commit -m "axs ${VERSION#v}"
+          git push
+
+  npm:
+    needs: release
+    if: vars.PUBLISH_NPM == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # The programs first, because axs-shell asks for them.
+      - run: |
+          chmod +x dist/npm/*/bin/* dist/npm/axs-shell/axs.js
+          for p in dist/npm/axs-shell-* dist/npm/axs-shell; do npm publish --access public "./$p"; done
+
+  pypi:
+    needs: release
+    if: vars.PUBLISH_PYPI == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/wheels
+
+  crate:
+    needs: release
+    if: vars.PUBLISH_CRATE == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - run: cargo publish --locked --manifest-path rust/Cargo.toml
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

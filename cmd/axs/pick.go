@@ -36,7 +36,7 @@ func (p *picker) list() []machine {
 	// Results still coming in must not change what Enter will do, once there
 	// is something to connect to.
 	i := slices.IndexFunc(out, func(m machine) bool { return m.Name == p.at })
-	if i < 0 || !p.moved && out[i].State != ready {
+	if i < 0 || !p.moved && rank(out[i]) > 0 {
 		p.at, p.moved = "", false
 		if len(out) > 0 {
 			p.at = out[0].Name
@@ -138,7 +138,7 @@ func (p *picker) draw(w, h int) []string {
 		switch {
 		case l[j].Name == p.at:
 			t = "\x1b[1m> " + t + "\x1b[m"
-		case l[j].State != ready:
+		case rank(l[j]) > 0:
 			t = "\x1b[2m  " + t + "\x1b[m"
 		default:
 			t = "  " + t
@@ -167,9 +167,13 @@ func cmdPick(ctx context.Context, text string) {
 	if !ok {
 		return
 	}
-	if m.State != ready {
+	if m.State == found {
+		cmdPair(ctx, flag.NewFlagSet("pair", flag.ContinueOnError), []string{m.Name})
+	} else if m.State != ready {
 		why := m.Name + " has no axs yet."
-		if m.State != bare {
+		if m.State == silent {
+			why = "No axs answers on " + m.Name + "."
+		} else if m.State != bare {
 			why = m.Name + " runs axs but does not know this machine."
 		}
 		fmt.Printf("%s Set it up over ssh now? [Y/n] ", why)
@@ -191,7 +195,7 @@ func pick(ctx context.Context, text string) (machine, bool) {
 	defer restore()
 	ctx, cancel := context.WithTimeout(ctx, searchLimit)
 	defer cancel()
-	p := &picker{all: map[string]machine{}, text: text, busy: true}
+	p := &picker{all: lastSeen(), text: text, busy: true}
 	news := make(chan machine, 64)
 	go func() {
 		defer close(news)
@@ -222,17 +226,19 @@ func pick(ctx context.Context, text string) (machine, bool) {
 		case m, ok := <-news:
 			if !ok {
 				news, p.busy = nil, false
+				keep(p.all)
 				break
 			}
-			p.all[m.Name] = m
+			note(p.all, m)
 			for wait := time.After(15 * time.Millisecond); ok && news != nil; { // several at once need one redraw
 				select {
 				case m, open := <-news:
 					if !open {
 						news, p.busy = nil, false
+						keep(p.all)
 						break
 					}
-					p.all[m.Name] = m
+					note(p.all, m)
 				case <-wait:
 					ok = false
 				}
@@ -247,10 +253,12 @@ func pick(ctx context.Context, text string) (machine, bool) {
 				switch {
 				case !have:
 					c = stay
+				case m.State == checking && m.was == ready: // connecting checks it just as well
+					m.State = ready
 				case m.State == checking:
 					p.note, c = "Still checking "+m.Name+".", stay
-				case m.State == silent || m.State == offline:
-					p.note, c = m.Name+": "+m.State+" "+m.Seen, stay
+				case m.State == offline || m.State == silent && m.Where != "tailscale":
+					p.note, c = strings.TrimSpace(m.Name+": "+m.State+" "+m.Seen), stay
 				}
 				if c == take {
 					more <- false

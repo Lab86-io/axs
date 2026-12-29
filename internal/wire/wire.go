@@ -18,7 +18,7 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "axs/0.3.0"
+var Software = "axs/0.4.0"
 
 const (
 	Version     = 0
@@ -267,6 +267,12 @@ type JoinParams struct {
 	Port uint16 `json:"port"`
 }
 
+// Pair is the pairing request, and also its answer.
+type Pair struct {
+	Proof string `json:"proof"`
+	Name  string `json:"name"`
+}
+
 type ListenParams struct {
 	Listen string `json:"listen"` // names the listener across reconnects
 	Addr   string `json:"addr"`
@@ -387,9 +393,10 @@ type FSParams struct {
 	Offset  int64  `json:"offset,omitempty"`
 	Limit   int64  `json:"limit,omitempty"`
 	Size    int64  `json:"size,omitempty"`     // fs.write: declared body size
-	SHA256  string `json:"sha256,omitempty"`   // fs.write: declared body hash
+	SHA256  string `json:"sha256,omitempty"`   // fs.write: declared body hash, if known beforehand
 	IfMatch string `json:"if_match,omitempty"` // sha256 of the current file, or "absent"
 	Mode    uint32 `json:"mode,omitempty"`
+	MTime   int64  `json:"mtime,omitempty"` // fs.write: unix ms to give the file
 	Mkdirs  bool   `json:"mkdirs,omitempty"`
 	Old     string `json:"old,omitempty"` // fs.edit
 	New     string `json:"new,omitempty"`
@@ -416,6 +423,7 @@ type Entry struct {
 	Kind  string `json:"kind"`
 	Size  int64  `json:"size"`
 	MTime int64  `json:"mtime"`
+	Mode  uint32 `json:"mode,omitempty"` // permission bits
 }
 
 type Info struct {

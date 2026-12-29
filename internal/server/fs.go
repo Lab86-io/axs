@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Lab86-io/axs/internal/wire"
 )
@@ -76,6 +77,13 @@ func (v view) mkdirAll(p string) error {
 		return v.root.MkdirAll(r, 0o755)
 	}
 	return nil
+}
+
+func (v view) chtimes(p string, t time.Time) error {
+	if v.root == nil {
+		return os.Chtimes(p, t, t)
+	}
+	return v.root.Chtimes(v.rel(p), t, t)
 }
 
 // openView narrows through every path-limited capability in turn, so a grant's
@@ -155,7 +163,7 @@ func (s *Server) fsStat(v view, p string) (*wire.FSResult, *wire.Error) {
 	return describe(p, st), nil
 }
 
-func (s *Server) fsList(v view, p string, limit int64) (*wire.FSResult, *wire.Error) {
+func (s *Server) fsList(v view, p string, offset, limit int64) (*wire.FSResult, *wire.Error) {
 	f, err := v.openFile(p, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, fsErr(err)
@@ -171,6 +179,7 @@ func (s *Server) fsList(v view, p string, limit int64) (*wire.FSResult, *wire.Er
 	r := &wire.FSResult{Path: p, Kind: "dir", Entries: []wire.Entry{}}
 	// Sorted so that a truncated listing is stable.
 	sortEntries(ents)
+	ents = ents[min(max(offset, 0), int64(len(ents))):]
 	for i, e := range ents {
 		if int64(i) == limit {
 			r.More = len(ents) - i
@@ -178,11 +187,18 @@ func (s *Server) fsList(v view, p string, limit int64) (*wire.FSResult, *wire.Er
 		}
 		we := wire.Entry{Name: e.Name(), Kind: kind(e.Type())}
 		if st, err := e.Info(); err == nil {
-			we.Size, we.MTime = st.Size(), st.ModTime().UnixMilli()
+			we.Size, we.MTime, we.Mode = st.Size(), st.ModTime().UnixMilli(), uint32(st.Mode().Perm())
 		}
 		r.Entries = append(r.Entries, we)
 	}
 	return r, nil
+}
+
+func (s *Server) fsMkdir(v view, p string) (*wire.FSResult, *wire.Error) {
+	if err := v.mkdirAll(p); err != nil {
+		return nil, fsErr(err)
+	}
+	return s.fsStat(v, p)
 }
 
 // fsRead returns a description and a reader for exactly r.Length bytes.
@@ -271,11 +287,14 @@ func (s *Server) stage(v view, q *wire.FSParams, body io.Reader) (*staged, *wire
 	if err == nil {
 		err = chmod(f, mode)
 	}
-	if err == nil {
+	if err == nil && q.MTime == 0 { // a copy can be made again, and flushing each of many files is slow
 		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil && q.MTime != 0 {
+		err = v.chtimes(tmp, time.UnixMilli(q.MTime))
 	}
 	if err != nil {
 		out.discard()

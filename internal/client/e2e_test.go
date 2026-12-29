@@ -421,6 +421,17 @@ func TestPathLimits(t *testing.T) {
 		if err := c.WriteFile(ctxT(t), wire.FSParams{Path: p, Mkdirs: true}, []byte("pwn"), nil); err == nil {
 			t.Errorf("write of %s escaped", p)
 		}
+		if err := c.Call(ctxT(t), "fs.mkdir", wire.FSParams{Path: p + "-new/x"}, 0, nil, nil, nil); err == nil && !strings.HasPrefix(p, dir+"/") {
+			t.Errorf("a folder at %s escaped", p)
+		}
+	}
+	for _, p := range []string{dir + "/linkdir/new", dir + "/../new"} {
+		if err := c.Call(ctxT(t), "fs.mkdir", wire.FSParams{Path: p}, 0, nil, nil, nil); err == nil {
+			t.Errorf("a folder at %s escaped", p)
+		}
+	}
+	if l, _ := os.ReadDir(outside); len(l) != 1 {
+		t.Errorf("made something outside: %v", l)
 	}
 	if b, _ := os.ReadFile(outside + "/secret"); string(b) != "secret" {
 		t.Fatal("outside file changed")

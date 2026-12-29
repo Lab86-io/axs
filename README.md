@@ -12,36 +12,65 @@ This is a recording of both programs on one emulated link: about 120 ms there an
 
 ## Install
 
-Linux and macOS:
+| | |
+|---|---|
+| Homebrew, on macOS and Linux | `brew install lab86-io/tap/axs` |
+| Any Linux or Mac, without root | `curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh \| sh` |
+| Windows, in PowerShell | `irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 \| iex` |
+| Scoop | `scoop install https://lab86-io.github.io/axs/scoop/axs.json` |
+| npm | `npm install -g axs-shell` |
+| uv or pipx | `uv tool install axs-shell` |
+| mise | `mise use -g github:Lab86-io/axs` |
+| Nix | `nix profile install github:Lab86-io/axs` |
+| Go | `go install github.com/Lab86-io/axs/cmd/axs@latest` |
+| Docker | `docker run --rm -it -v ~/.axs:/root/.axs ghcr.io/lab86-io/axs find` |
+
+Debian and Ubuntu:
 
 ```sh
-curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh
+sudo curl -fsSLo /etc/apt/sources.list.d/axs.sources https://lab86-io.github.io/axs/apt/axs.sources
+sudo apt update && sudo apt install axs
 ```
 
-Windows, in PowerShell:
-
-```powershell
-irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex
-```
-
-With Go: `go install github.com/Lab86-io/axs/cmd/axs@latest`.
-
-Then point it at a machine that you can already reach with ssh. If you use Tailscale, read [the next section](#tailscale) first, because it is even less work.
+Fedora, RHEL and their relatives (on openSUSE, the folder is `/etc/zypp/repos.d` and the command is `zypper`):
 
 ```sh
-axs up you@robot      # installs the server there and saves the machine as "robot"
-axs robot             # opens a terminal
+sudo curl -fsSLo /etc/yum.repos.d/axs.repo https://lab86-io.github.io/axs/rpm/axs.repo
+sudo dnf install axs
 ```
 
-`axs up` needs no root. It copies the program over ssh, starts it as a user service, and exchanges keys inside the ssh connection, so you never have to trust an unknown key. Port 7422 should be open for UDP and TCP. If it is closed, axs travels inside ssh instead.
+[The latest release](https://github.com/Lab86-io/axs/releases/latest) also has packages for Alpine and Arch and the bare programs. `gh attestation verify FILE --repo Lab86-io/axs` proves that a file was built from this source.
 
-To set up a Windows machine, install axs there and run:
+## Connect two machines
 
-```powershell
-axs authorize ed25519:…        # the key that "axs id" prints on your machine
-axs service install            # start it now and at every login
-axs address                    # what to pass to "axs host add" on your machine
+On the machine that you want to reach:
+
+```sh
+axs pair                  # starts the server and shows a code, such as K7QM-2XPD
 ```
+
+On the one you sit at:
+
+```sh
+axs pair K7QM-2XPD        # finds the machine, and from then on
+axs robot                 # opens a terminal on it
+```
+
+That is all. There are no keys to copy and no unknown key to accept, because the code proves both sides to each other. It works once, for ten minutes. If the machines are not on one network or tailnet, name the other one: `axs pair robot.example.com K7QM-2XPD`. Port 7422 has to be open there, for UDP and TCP.
+
+To give somebody less than everything, say so when you make the code:
+
+```sh
+axs pair --ttl 8h --path /srv/app --op fs.read
+```
+
+If you can already reach the machine with ssh, one command does both sides:
+
+```sh
+axs up you@robot
+```
+
+It copies the program over ssh, starts it as a user service without root, and exchanges keys inside the ssh connection. If port 7422 is closed, axs travels inside ssh instead.
 
 ## Tailscale
 
@@ -67,9 +96,11 @@ axs                  # type a few letters, press Enter, and you are on the machi
 axs find             # the same list as text, or as JSON with --json
 ```
 
+The last list appears at once, and the new one takes about half a second.
+
 The list has your saved machines, your tailnet and the local network. It says which ones are ready, which run axs but do not let you in, and which have no axs yet. For those last ones, the search offers to set it up.
 
-On a local network without Tailscale nothing proves who answers, so axs shows such a machine but does not connect until you have checked its key.
+On a local network without Tailscale nothing proves who answers. axs shows such a machine as `new`, and connects after you have [paired](#connect-two-machines) with it.
 
 ## Terminals
 
@@ -87,15 +118,42 @@ axs robot htop               # run one program
 
 `axs ui` shows all your machines and terminals in a browser. `axs ui --listen 100.x.y.z --qr` does so on your phone, over a private network such as Tailscale.
 
+## Ask the agent on a machine
+
+If Claude Code, Codex, Gemini, Cursor or OpenCode is installed there, give it a prompt from here:
+
+```sh
+axs robot -p "why is the disk full?"              # prints the answer
+axs ask robot "make the tests pass"               # opens the agent, and you watch and answer
+journalctl -u app | axs ask robot -p "what broke?"
+axs ask web1,web2,web3 -p "is anything wrong here?"
+```
+
+- `--with codex` chooses one. Otherwise axs takes the first that is installed. `AXS_AGENT` sets your favorite.
+- `--cwd DIR` is where it works. Everything after `--` goes to the agent, such as `-- --model opus`. An agent asks before it does something risky, or refuses if nobody is there to ask. axs does not change that.
+- If the machine has no agent, or with `--here`, the agent on your own machine does the work there through axs.
+
+Like every terminal, it keeps running when you leave. `axs attach robot` brings you back.
+
 ## Commands and files
 
 ```sh
-axs run robot -c 'make test 2>&1 | tail'          # streams output, returns the exit code
+axs robot 'make test 2>&1 | tail'                 # streams output, returns the exit code
+axs robot git commit -m "it's done"               # each argument arrives exactly as you gave it
 axs exec web1,web2,web3 -- systemctl is-active nginx    # one JSON result per machine
+```
+
+One quoted string runs in a shell there. Several words do not, so there is nothing to quote twice.
+
+```sh
+axs cp -r site robot:www                          # copies a folder, and sends only what changed
+axs cp 'robot:logs/*.gz' .
 axs edit robot /etc/app.toml --old 'port = 80' --new 'port = 443'
 ```
 
-After `--`, arguments arrive exactly as you gave them. No remote shell sees them, so there is nothing to quote.
+`axs cp` sends many files at once and survives a lost network like everything else. As with rsync, `site/` means what is in the folder and `site` the folder itself, and a file with the same size and time counts as unchanged. It never deletes anything. It copies what a link to a file points to, and it leaves out links to folders and special files, and says so.
+
+`source <(axs completion zsh)` completes commands and the names of your machines. Homebrew and the Linux packages set that up for you.
 
 ## Ports
 
@@ -138,24 +196,26 @@ All programs run in one container over the same emulated network. OpenSSH 10.6, 
 
 | | ssh | mosh | axs |
 |---|---|---|---|
-| Run one command, 100 ms round trip | 1,164 ms | | **104 ms** (204 ms the first time) |
-| The same with ssh's ControlMaster open | 203 ms | | **104 ms** |
-| Download 150 MB, 200 Mbit/s, 100 ms round trip | 105 Mbit/s | | **168 Mbit/s** |
-| The same with 1% packet loss | 2.4 Mbit/s | | **161 Mbit/s** |
-| See a typed letter, 5% packet loss, median | 181 ms | under 1 ms | under 1 ms |
-| Come back after 5 s without a network | 3.6 s | 0.07 s | 0.07 s |
-| Come back after 20 s without a network | 13.9 s | 2.1 s | **0.11 s** |
-| Ctrl-C while output floods 10 Mbit/s | 858 ms | **69 ms** | 84 ms |
-| Data for 12 lines repainted 10 times a second | 10.5 kB/s | **2.0 kB/s** | 3.0 kB/s |
+| Run one command, 100 ms round trip | 1,163 ms | | **103 ms** (204 ms the first time) |
+| The same with ssh's ControlMaster open | 203 ms | | **103 ms** |
+| Download 150 MB, 200 Mbit/s, 100 ms round trip | 108 Mbit/s | | **169 Mbit/s** |
+| The same with 1% packet loss | 3.1 Mbit/s | | **160 Mbit/s** |
+| Copy 2,000 small files, 100 ms round trip | 3.1 s (rsync) | | **1.5 s** |
+| Copy them again, with nothing changed | 1.9 s (rsync) | | **0.6 s** |
+| See a typed letter, 5% packet loss, median | 169 ms | under 1 ms | under 1 ms |
+| Come back after 5 s without a network | 3.5 s | **0.07 s** | 0.08 s |
+| Come back after 20 s without a network | 14.1 s | 2.1 s | **0.11 s** |
+| Ctrl-C while output floods 10 Mbit/s | 872 ms | 73 ms | **63 ms** |
+| Data for 12 lines repainted 10 times a second | 10.4 kB/s | **2.0 kB/s** | 3.0 kB/s |
 
 One command cannot take less than one round trip, and axs needs exactly one.
 
-`bench/run.sh` repeats all of this, and `bench/run.sh record` makes the recording. Both need Docker and Go. To compare ssh and axs on your own connection, run `axs race robot`. On a fast local network, expect little difference.
+`bench/run.sh` repeats all of this, and `bench/run.sh record` makes the recording. Both need Docker and Go. To compare ssh and axs on your own connection, run `axs race robot`. On a fast local network, expect little difference: at a 0.5 ms round trip and without a speed limit, ssh reached 6.4 Gbit/s and axs 7.1.
 
 ## What axs is not
 
 - **A replacement for mosh's ideas.** Mosh showed in 2012 how to sync a screen and predict typing. It also uses less data. axs adds scrollback, images, commands, files, port forwarding, TCP when UDP is blocked, and Windows.
-- **Compatible with ssh.** There is no scp, no agent forwarding and no `authorized_keys`. Each server runs as one user.
+- **Compatible with ssh.** There is no agent forwarding and no `authorized_keys`. Each server runs as one user.
 - **A VPN.** axs connects straight to the machine, encrypted, and needs no tunnel for that. It does not find a way through a router. Tailscale does, and the two work well together.
 - **Finished.** The tests run on real Windows, but nobody has used the Windows version for daily work yet.
 
@@ -164,7 +224,10 @@ One command cannot take less than one round trip, and axs needs exactly one.
 ```sh
 go test ./...
 python3 conformance/decode.py     # a second decoder, checked against test vectors
-scripts/build.sh 0.3.0            # all six builds in dist/
+cargo test --manifest-path rust/Cargo.toml
+scripts/build.sh 0.4.0            # all six builds in dist/
 ```
+
+axs is written in Go. [axs-client](rust) is a client library for Rust programs.
 
 [SPEC.md](SPEC.md) describes the protocol in enough detail to write another implementation. [CONTRIBUTING.md](CONTRIBUTING.md) says what would help most. Report security problems as described in [SECURITY.md](SECURITY.md).

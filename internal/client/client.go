@@ -40,6 +40,8 @@ type Client struct {
 	conn    link.Conn
 	tcpTill time.Time // UDP did not work recently
 	joined  bool      // asked to be let in once already
+
+	unpinned bool // pairing: the host key is not known yet
 }
 
 const (
@@ -129,6 +131,9 @@ func (c *Client) connect(ctx context.Context) (link.Conn, error) {
 }
 
 func (c *Client) tls(quic bool) *tls.Config {
+	if c.unpinned {
+		return ident.PairTLS(c.id)
+	}
 	if quic && c.cache != nil {
 		return ident.ClientTLS(c.id, c.host.Key, c.cache)
 	}

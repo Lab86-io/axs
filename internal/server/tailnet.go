@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/ident"
@@ -123,8 +122,7 @@ func (s *Server) join(c *conn, peer string, req *wire.Request) *wire.Error {
 // answerWho tells machines on the same private network that a server is here.
 func (s *Server) answerWho(ctx context.Context, tr *quic.Transport) {
 	name, _ := os.Hostname()
-	name, _, _ = strings.Cut(name, ".")
-	h := link.Here{Name: name, Key: s.Key(), Software: wire.Software}
+	h := link.Here{Name: ident.ShortName(name), Key: s.Key(), Software: wire.Software}
 	b := make([]byte, 2048)
 	for {
 		n, from, err := tr.ReadNonQUICPacket(ctx, b)
@@ -134,6 +132,8 @@ func (s *Server) answerWho(ctx context.Context, tr *quic.Transport) {
 		if a := address(from); !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !tailnet.Contains(a) {
 			continue
 		}
+		p := s.pairing()
+		h.Pairing = p != nil && p.By == ""
 		if r := link.AnswerWho(b[:n], h); r != nil {
 			tr.WriteTo(r, from)
 		}

@@ -15,7 +15,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +30,18 @@ import (
 // Releases is where axs up finds binaries for other systems. Release builds set
 // it. AXS_RELEASES overrides it.
 var Releases = ""
+
+func releases() string {
+	if r := os.Getenv("AXS_RELEASES"); r != "" {
+		return r
+	}
+	if i, ok := debug.ReadBuildInfo(); ok && Releases == "" && released.MatchString(i.Main.Version) { // go install
+		return "https://github.com/Lab86-io/axs/releases/download/" + i.Main.Version
+	}
+	return Releases
+}
+
+var released = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 func listening(listen string) bool {
 	nc, err := dialLocal(listen, time.Second)
@@ -228,10 +242,7 @@ func binaryFor(ctx context.Context, goos, arch, dist string) ([]byte, error) {
 			}
 		}
 	}
-	base := os.Getenv("AXS_RELEASES")
-	if base == "" {
-		base = Releases
-	}
+	base := releases()
 	if base == "" {
 		return nil, fmt.Errorf("this build has no axs for %s %s; put %s in a folder and pass --dist FOLDER", goos, arch, name)
 	}

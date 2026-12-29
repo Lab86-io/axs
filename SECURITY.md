@@ -16,7 +16,8 @@ axs promises the following. Anything that breaks one of these is a vulnerability
 - **A machine you connect to** cannot send control codes to your terminal, read your clipboard or files, start programs on your side, or open anything there without asking. The exception is what you allowed with `axs host trust`.
 - **A web page in your browser** cannot use `axs ui`.
 - **On a tailnet** (`axs authorize tailnet`), a device of another account, a shared or tagged device, or a container or network behind one of your own devices cannot get in. A device that you revoked stays out.
-- **Someone who asks which machines run axs** learns a server's name, its public key and its version, and only from a private address. They cannot use a server to flood someone else.
+- **Someone who does not know the code that `axs pair` shows** cannot get in, and cannot put themselves between the two machines. Five wrong codes, ten minutes or one success end it. Watching the network does not help to guess the code later.
+- **Someone who asks which machines run axs** learns a server's name, its public key, its version and whether it waits for a code, and only from a private address. They cannot use a server to flood someone else.
 
 ## What does not count
 

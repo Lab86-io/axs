@@ -354,7 +354,7 @@ func cmdSSHConfig(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
-	exe, err := os.Executable()
+	exe, err := program()
 	if err != nil {
 		die(err)
 	}

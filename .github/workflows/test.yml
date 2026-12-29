@@ -31,3 +31,27 @@ jobs:
       - run: python3 conformance/decode.py || python conformance/decode.py
       - run: test -z "$(gofmt -l .)" && scripts/vendor-quic.sh --check
         if: runner.os == 'Linux'
+
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD":/src nixos/nix nix --extra-experimental-features "nix-command flakes" run path:/src -- version
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/build.sh 0.0.1 https://example.com
+      - run: packaging/build.sh 0.0.1
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends apt-utils createrepo-c rpm gnupg
+      - run: packaging/repos.sh dist dist/site https://example.com && python3 packaging/scoop.py 0.0.1 dist
+      - run: sudo dpkg -i dist/axs-linux-amd64.deb && axs version

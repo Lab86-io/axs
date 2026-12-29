@@ -12,7 +12,7 @@ connection, a closed laptop or a cancelled call never kills them.
 
     axs find --json              # or: axs find TEXT
 
-Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean that the owner has to set something up. Tell them, and do not try to change it yourself.
+Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean that the owner has to set something up. Tell them, and do not try to change it yourself. The simplest way for them is `axs pair` on that machine.
 
 ## Run a command
 
@@ -20,6 +20,7 @@ Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean
     axs exec HOST -c 'cd /srv/app && make test 2>&1 | tail -40'
     axs exec web1,web2,web3 -- uptime
 
+- `axs exec HOST "one quoted command line"` is the same as `-c`.
 - After `--`, arguments arrive exactly as given. No remote shell parses them, so never add extra quoting. Use `-c` when you need pipes or `&&`.
 - It prints one JSON object: `state`, `exit_code`, `stdout.data`, `stderr.data`. With several hosts, one line each.
 - `state` is `running` if the job outlives `--wait` (default 60s). It keeps going. Follow it with `axs wait HOST JOB`.
@@ -44,6 +45,18 @@ To make an important command safe to repeat, choose the id yourself:
     axs write HOST ~/notes.txt --if-match SHA256 < local.txt
 
 `edit` fails if the old text is missing or appears twice. `--if-match` refuses to overwrite a file that changed since you read it. Prefer these to `sed` and heredocs.
+
+To copy whole files or folders, use `cp`. It skips what has not changed, so it is cheap to repeat:
+
+    axs cp ./dist HOST:/srv/app/          # makes /srv/app/dist
+    axs cp ./dist/ HOST:/srv/app          # a slash at the end: only what is in it
+    axs cp HOST:/var/log/app.log .
+
+## Give work to an agent on the other machine
+
+    axs ask HOST -p "Find out why the nightly backup failed"
+
+This starts the coding agent that is installed there and prints its answer. Use it for work that needs many steps on that machine. Add `--with codex` or another name to choose one, and `--cwd DIR` for its folder.
 
 ## Programs that need a terminal
 

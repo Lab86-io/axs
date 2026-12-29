@@ -28,6 +28,7 @@ type Here struct {
 	Name     string         `json:"name"`
 	Key      string         `json:"key"`
 	Software string         `json:"software"`
+	Pairing  bool           `json:"pairing,omitempty"` // waits for a code
 	At       netip.AddrPort `json:"-"`
 }
 
