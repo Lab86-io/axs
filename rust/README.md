@@ -9,6 +9,10 @@ twice, a key is not typed twice, and an open tunnel does not notice.
 
 The other machine needs an AXS server, version 0.3 or later.
 
+```sh
+cargo add axs-client --git https://github.com/Lab86-io/axs
+```
+
 ```rust,no_run
 use axs_client::{Client, Command, Size};
 
