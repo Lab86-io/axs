@@ -110,16 +110,17 @@ func (b *bbrSender) gains() (pacing, window float64) {
 
 func (b *bbrSender) pacingRate() bandwidth {
 	gain, _ := b.gains()
-	rate := gain * b.rate
-	if !b.full { // never slower than the first window would allow
-		rtt := b.rttStats.SmoothedRTT()
-		if rtt == 0 {
-			rtt = protocol.TimerGranularity
-		}
-		first := float64(initialCongestionWindow*b.maxDatagramSize) / rtt.Seconds()
-		rate = max(rate, gain*first)
+	rtt := b.rttStats.SmoothedRTT()
+	if rtt == 0 {
+		rtt = protocol.TimerGranularity
 	}
-	return bandwidth(max(rate, float64(b.maxDatagramSize))) * bytesPerSecond
+	// Never slower than the smallest window allows, or the first one while the
+	// path's speed is unknown.
+	floor := float64(bbrMinPackets*b.maxDatagramSize) / rtt.Seconds()
+	if !b.full {
+		floor = gain * float64(initialCongestionWindow*b.maxDatagramSize) / rtt.Seconds()
+	}
+	return bandwidth(max(gain*b.rate, floor, float64(b.maxDatagramSize))) * bytesPerSecond
 }
 
 func (b *bbrSender) TimeUntilSend() monotime.Time { return b.pacer.TimeUntilSend(b.pacingRate()) }
@@ -156,11 +157,14 @@ func (b *bbrSender) bdp() protocol.ByteCount {
 }
 
 func (b *bbrSender) OnPacketSent(now monotime.Time, pn protocol.PacketNumber, size protocol.ByteCount, eliciting bool) {
-	rate := b.pacingRate()
-	b.pacer.SentPacket(now, size, rate)
 	if !eliciting {
+		// Acknowledgements are free. A side that mostly receives would otherwise
+		// spend its allowance on them and hold back the window updates that the
+		// other side waits for.
 		return
 	}
+	rate := b.pacingRate()
+	b.pacer.SentPacket(now, size, rate)
 	if b.inFlight == 0 {
 		b.firstSent, b.deliveredTime = now, now
 	}
@@ -198,7 +202,10 @@ func (b *bbrSender) OnPacketAcked(pn protocol.PacketNumber, size, _ protocol.Byt
 		b.sample(float64(b.delivered-p.delivered)/took.Seconds(), p.limited)
 	}
 	if newRound {
-		b.endRound(now, p.limited)
+		// While the receiver's window holds us back, no sample says how fast the
+		// path is. But a window's worth of packets that waits in a queue shows
+		// that it is full. A few packets do not: the queue may be someone else's.
+		b.endRound(now, p.limited, now.Sub(p.sent) > b.minRTT*3/2 && b.roundAcked >= b.cwnd/2)
 	}
 	b.advance(now, expired, p.limited)
 	b.grow(size)
@@ -231,7 +238,7 @@ func (b *bbrSender) sample(rate float64, limited bool) {
 	}
 }
 
-func (b *bbrSender) endRound(now monotime.Time, limited bool) {
+func (b *bbrSender) endRound(now monotime.Time, limited, queued bool) {
 	loss := float64(b.roundLost) / float64(b.roundLost+b.roundAcked)
 	heavy := loss > bbrHeavyLoss && b.roundLost >= bbrMinPackets*b.maxDatagramSize
 	b.roundAcked, b.roundLost = 0, 0
@@ -244,7 +251,7 @@ func (b *bbrSender) endRound(now monotime.Time, limited bool) {
 			b.ceiling = 0
 		}
 	}
-	if !b.full && !limited {
+	if !b.full && (!limited || queued) {
 		if b.rate >= b.fullRate*1.25 {
 			b.fullRate, b.fullCount = b.rate, 0
 		} else if b.fullCount++; b.fullCount >= 3 || heavy {

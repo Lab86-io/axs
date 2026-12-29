@@ -65,11 +65,15 @@ func QUICConfig(server bool) *quic.Config {
 		EnableDatagrams:      true,
 		InitialPacketSize:    1200, // Tailscale and WireGuard links have a 1280 MTU
 	}
+	// A path that is both fast and long has many bytes under way. Strangers get
+	// little: the server's first window is small, and grows only if it is read.
+	c.MaxStreamReceiveWindow, c.MaxConnectionReceiveWindow = 16<<20, 24<<20
 	if server {
 		c.Allow0RTT = true
 		c.MaxIncomingUniStreams = -1
 	} else {
 		c.MaxIncomingStreams, c.MaxIncomingUniStreams = -1, 512
+		c.InitialStreamReceiveWindow, c.InitialConnectionReceiveWindow = 2<<20, 3<<20
 		c.KeepAlivePeriod = 10 * time.Second
 	}
 	return c

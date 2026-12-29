@@ -153,3 +153,51 @@ func TestBBRFollowsThePath(t *testing.T) {
 		t.Error("did not follow")
 	}
 }
+
+// The receiving side of a download sends acknowledgements and now and then a
+// window update. It must never hold one back: the other side is waiting for it.
+// Nor may it conclude from so little that the path is slow, even while someone
+// else's packets make its own wait.
+func TestBBRReceiverIsNeverHeldBack(t *testing.T) {
+	const size = 1200
+	stats := &utils.RTTStats{}
+	b := NewBBRSender(stats, size, false, nil)
+	stats.UpdateRTT(100*time.Millisecond, 0)
+	now := monotime.Time(1e9)
+	var pn protocol.PacketNumber
+	type update struct {
+		at monotime.Time
+		pn protocol.PacketNumber
+	}
+	var waiting []update
+	var inFlight protocol.ByteCount
+	for ms := range 20000 {
+		now = now.Add(time.Millisecond)
+		for range 8 {
+			b.OnPacketSent(now, pn, 40, false)
+			pn++
+		}
+		rtt := 100 * time.Millisecond
+		if ms > 500 {
+			rtt = 220 * time.Millisecond
+		}
+		for len(waiting) > 0 && now.Sub(waiting[0].at) >= rtt {
+			stats.UpdateRTT(rtt, 0)
+			b.OnPacketAcked(waiting[0].pn, 60, inFlight, now)
+			inFlight -= 60
+			waiting = waiting[1:]
+		}
+		if ms%60 == 0 {
+			if !b.CanSend(inFlight) || !b.HasPacingBudget(now) {
+				t.Fatalf("a window update was held back after %d ms", ms)
+			}
+			b.OnPacketSent(now, pn, 60, true)
+			waiting = append(waiting, update{now, pn})
+			inFlight += 60
+			pn++
+		}
+	}
+	if b.full {
+		t.Errorf("took %.0f bytes per second for the speed of the path", b.rate)
+	}
+}

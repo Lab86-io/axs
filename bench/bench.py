@@ -205,16 +205,21 @@ def stop():
 
 
 def bulk(loss):
-    """A long download at a 100 ms round trip over a 200 Mbit/s link. Mbit/s in the first 12 seconds, start included."""
+    """Download a file of 150 MB at a 100 ms round trip over a 200 Mbit/s link, for at most 20 seconds. Mbit/s, start included."""
+    sh("head -c 157286400 /dev/zero > /tmp/file")
     net("delay 50ms", "rate 200mbit", f"loss {loss}%" if loss else "")
     out = {}
-    for tool, argv in {"ssh": SSH + [HOST, "cat /dev/zero"], "axs": ["axs", "run", "h", "--", "cat", "/dev/zero"]}.items():
+    for tool, argv in {"ssh": SSH + [HOST, "cat /tmp/file"], "axs": ["axs", "run", "h", "--", "cat", "/tmp/file"]}.items():
         p, t, n = subprocess.Popen(argv, stdout=subprocess.PIPE), time.monotonic(), 0
-        while time.monotonic() - t < 12:
+        while time.monotonic() - t < 20:
             if select.select([p.stdout], [], [], 0.1)[0]:
-                n += len(os.read(p.stdout.fileno(), 1 << 20))
+                b = os.read(p.stdout.fileno(), 1 << 20)
+                if not b:
+                    assert n == 157286400
+                    break
+                n += len(b)
+        out[tool] = round(n * 8 / 1e6 / (time.monotonic() - t), 1)
         p.kill()
-        out[tool] = round(n * 8 / 12e6, 1)
         time.sleep(1)
     return {f"download_loss{loss}_mbit_per_s": out}
 

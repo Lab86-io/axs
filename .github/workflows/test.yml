@@ -29,5 +29,5 @@ jobs:
       - run: go test ./...
         if: runner.os == 'Windows'
       - run: python3 conformance/decode.py || python conformance/decode.py
-      - run: test -z "$(gofmt -l .)"
+      - run: test -z "$(gofmt -l .)" && scripts/vendor-quic.sh --check
         if: runner.os == 'Linux'
