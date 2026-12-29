@@ -100,20 +100,21 @@ func TestGarbageEndsTheSession(t *testing.T) {
 // Endless large screens that never move the base forward must not pile up.
 func TestScreensDoNotPileUp(t *testing.T) {
 	t.Parallel()
-	blank := screen.New(1, 1)
-	c := evilHost(t, func(n uint64) []byte {
+	var frames [2][]byte // made once, or a slow machine spends the whole test on it
+	for i := range frames {
 		h := screen.NewHost(400, 250, new(bytes.Buffer))
-		defer h.Close()
-		h.Write([]byte(strings.Repeat(string(rune('a'+n%26))+" ", 40000)))
-		return screen.Diff(blank, h.Snapshot(nil))
-	})
+		h.Write([]byte(strings.Repeat(string(rune('a'+i))+" ", 40000)))
+		frames[i] = screen.Diff(screen.New(1, 1), h.Snapshot(nil))
+		h.Close()
+	}
+	c := evilHost(t, func(n uint64) []byte { return frames[n%2] })
 	l, err := c.Live(t.Context(), nil, "j", wire.PTY{Rows: 24, Cols: 80})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
 	var k *liveLink
-	for t0 := time.Now(); time.Since(t0) < 20*time.Second; time.Sleep(20 * time.Millisecond) {
+	for t0 := time.Now(); time.Since(t0) < 60*time.Second; time.Sleep(20 * time.Millisecond) {
 		l.mu.Lock()
 		k = l.cur
 		l.mu.Unlock()

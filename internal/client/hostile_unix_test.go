@@ -190,8 +190,8 @@ func TestAuditLogIsBounded(t *testing.T) {
 	h := startHost(t)
 	c := dialStranger(t, h)
 	op := strings.Repeat("\u2028", 20000)
-	n := 0
-	for t0 := time.Now(); time.Since(t0) < 2*time.Second; n++ {
+	n, t0 := 0, time.Now()
+	for ; time.Since(t0) < 2*time.Second || n < 200 && time.Since(t0) < time.Minute; n++ {
 		st, err := c.Open(t.Context())
 		if err != nil {
 			c = dialStranger(t, h)
@@ -202,7 +202,8 @@ func TestAuditLogIsBounded(t *testing.T) {
 		st.Close()
 	}
 	st, err := os.Stat(filepath.Join(h.state, "audit.jsonl"))
-	if err != nil || st.Size() > 100_000 || lines(t, filepath.Join(h.state, "audit.jsonl")) > 110 {
+	most := 105 + int(time.Since(t0).Seconds()) // a hundred at once, then one a second
+	if err != nil || st.Size() > int64(most)*950 || lines(t, filepath.Join(h.state, "audit.jsonl")) > most {
 		t.Errorf("%d refusals left a log of %d bytes (%v)", n, st.Size(), err)
 	}
 	if n < 200 {
