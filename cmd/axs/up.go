@@ -111,8 +111,10 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	setup := fmt.Sprintf(`"$d/axs" authorize %s --name %s --delegate && "$d/axs" service install --listen %s >&2 && "$d/axs" address --listen %s`,
 		shellQuote(identity().Pub), shellQuote(me), shellQuote(listen), shellQuote(listen))
 	if *open {
-		setup = `"$d/axs" authorize tailnet && ` + setup
+		setup = `"$d/axs" authorize tailnet --delegate && ` + setup
 	}
+	// So that people can connect from there too. Never replaces their own copy.
+	setup = `(umask 022; l="$HOME/.local/bin"; mkdir -p "$l"; [ -e "$l/axs" ] || ln -sf ../../.axs/bin/axs "$l/axs") || true; ` + setup
 	var body io.Reader
 	script := `set -e; d="$HOME/.axs/bin"; `
 	if f[2] == wire.Software && !*force {
