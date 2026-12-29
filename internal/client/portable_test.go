@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/server"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // These tests run unchanged on Linux, macOS and Windows. The test binary plays

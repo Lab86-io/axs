@@ -15,7 +15,7 @@ import (
 	"github.com/charmbracelet/x/conpty"
 	"golang.org/x/sys/windows"
 
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 const oNonblock = 0

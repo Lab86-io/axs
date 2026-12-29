@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/ident"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // Releases is where axs up finds binaries for other systems. Release builds set

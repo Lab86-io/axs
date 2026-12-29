@@ -25,9 +25,9 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/screen"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/screen"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 //go:embed ui

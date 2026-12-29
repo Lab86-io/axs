@@ -10,7 +10,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/jjalangtry/axs/internal/screen"
+	"github.com/Lab86-io/axs/internal/screen"
 )
 
 type recording struct {

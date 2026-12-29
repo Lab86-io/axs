@@ -13,7 +13,7 @@ pids=
 for t in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64 windows-arm64 windows-amd64; do
   ext=; case $t in windows-*) ext=.exe ;; esac
   CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -o "dist/axs-$t$ext" \
-    -ldflags "-s -w -X github.com/jjalangtry/axs/internal/wire.Software=axs/$version -X main.Releases=$url" ./cmd/axs &
+    -ldflags "-s -w -X github.com/Lab86-io/axs/internal/wire.Software=axs/$version -X main.Releases=$url" ./cmd/axs &
   pids="$pids $!"
 done
 for p in $pids; do wait "$p"; done

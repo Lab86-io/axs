@@ -1,4 +1,4 @@
-module github.com/jjalangtry/axs
+module github.com/Lab86-io/axs
 
 go 1.27.1
 
@@ -8,7 +8,8 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/conpty v0.2.0
 	github.com/creack/pty v1.1.24
-	github.com/quic-go/quic-go v0.67.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	rsc.io/qr v0.2.0
@@ -27,7 +28,5 @@ require (
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v1.0.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 )

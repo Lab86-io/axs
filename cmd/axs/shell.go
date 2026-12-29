@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/screen"
-	"github.com/jjalangtry/axs/internal/term"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/screen"
+	"github.com/Lab86-io/axs/internal/term"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // latestTerminal finds the newest running terminal, preferring one nobody is

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/server"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 func attempts(l *Live) int            { l.mu.Lock(); defer l.mu.Unlock(); return l.attempts }

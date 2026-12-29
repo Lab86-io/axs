@@ -15,16 +15,16 @@ This is a recording of both programs on one emulated link: about 120 ms there an
 Linux and macOS:
 
 ```sh
-curl -fsSL https://github.com/jjalangtry/axs/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-irm https://github.com/jjalangtry/axs/releases/latest/download/install.ps1 | iex
+irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex
 ```
 
-With Go: `go install github.com/jjalangtry/axs/cmd/axs@latest`.
+With Go: `go install github.com/Lab86-io/axs/cmd/axs@latest`.
 
 Then point it at a machine that you can already reach with ssh:
 

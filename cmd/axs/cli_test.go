@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/ident"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // Hosts choose this text, so none of it may reach the terminal as a control

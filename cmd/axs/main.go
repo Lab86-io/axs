@@ -19,11 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/ident"
-	"github.com/jjalangtry/axs/internal/screen"
-	"github.com/jjalangtry/axs/internal/server"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/screen"
+	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 const usage = `axs - remote shells and commands for people and agents

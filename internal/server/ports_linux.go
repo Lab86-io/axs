@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // scanPorts reads the kernel's socket tables and matches sockets to processes

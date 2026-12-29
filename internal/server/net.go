@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/link"
-	"github.com/jjalangtry/axs/internal/pipe"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/pipe"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 const (

@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/ident"
-	"github.com/jjalangtry/axs/internal/link"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 type Client struct {

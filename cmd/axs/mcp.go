@@ -13,8 +13,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 const maxText = 16 << 20 // far more than an agent can use of one answer

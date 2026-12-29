@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/link"
 )
 
 func tcpPair(t *testing.T) (*net.TCPConn, *net.TCPConn) {

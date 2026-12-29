@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // scanPorts asks lsof, which on macOS and the BSDs needs no privileges for the

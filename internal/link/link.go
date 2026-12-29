@@ -11,7 +11,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/quic-go/quic-go"
+	"github.com/Lab86-io/axs/internal/quic"
 )
 
 // Stream is a bidirectional byte stream. Close ends only the write side.

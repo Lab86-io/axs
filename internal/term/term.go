@@ -14,9 +14,9 @@ import (
 
 	xterm "golang.org/x/term"
 
-	"github.com/jjalangtry/axs/internal/client"
-	"github.com/jjalangtry/axs/internal/screen"
-	"github.com/jjalangtry/axs/internal/wire"
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/screen"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 // Options adjusts a session. The functions may be nil.
