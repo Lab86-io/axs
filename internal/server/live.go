@@ -169,6 +169,17 @@ func (t *typist) input(w tty, wrote func(), off int64, b []byte) bool {
 	return true
 }
 
+// offer is input for bytes that also come another way: it never waits, and
+// leaves what does not fit.
+func (t *typist) offer(w tty, wrote func(), off int64, b []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	skip := t.off - off
+	if off >= 0 && skip >= 0 && skip < int64(len(b)) && len(t.queue) < maxTyped && !t.dead {
+		t.push(w, wrote, b[skip:])
+	}
+}
+
 // push needs t.mu.
 func (t *typist) push(w tty, wrote func(), b []byte) {
 	t.queue = append(t.queue, b...)
@@ -238,6 +249,28 @@ type attachment struct {
 	ackCh  chan struct{}
 	events chan screen.Event
 	final  chan uint64 // sequence number of the last frame
+	js     *jobScreen
+	typist atomic.Pointer[typist]
+	nudged atomic.Bool // the viewer is back after a silence
+}
+
+// keys takes input that came in a datagram. A viewer sends those only while it
+// hears nothing, so it is also a sign that whatever we sent did not arrive.
+func (a *attachment) keys(off int64, b []byte) {
+	t := a.typist.Load()
+	if t == nil {
+		return
+	}
+	t.offer(a.js.j.tty, a.js.host.Poke, off, b)
+	a.nudged.Store(true)
+	a.wake()
+}
+
+func (a *attachment) wake() {
+	select {
+	case a.ackCh <- struct{}{}:
+	default:
+	}
 }
 
 func (a *attachment) ack(seq uint64) {
@@ -247,10 +280,7 @@ func (a *attachment) ack(seq uint64) {
 			return
 		}
 		if a.acked.CompareAndSwap(old, seq) {
-			select {
-			case a.ackCh <- struct{}{}:
-			default:
-			}
+			a.wake()
 			return
 		}
 	}
@@ -304,7 +334,7 @@ func (s *Server) live(st link.Stream, c *conn, a *authz, req *wire.Request, p *w
 	if js == nil || js.gone.Load() {
 		return wire.Refuse("no_screen", "job %s has no screen to join; its output is still readable", j.meta.Job)
 	}
-	at := &attachment{c: c, st: st, viewer: p.Viewer, tag: p.Tag, ackCh: make(chan struct{}, 1), events: make(chan screen.Event, 16), final: make(chan uint64, 1)}
+	at := &attachment{c: c, st: st, viewer: p.Viewer, tag: p.Tag, js: js, ackCh: make(chan struct{}, 1), events: make(chan screen.Event, 16), final: make(chan uint64, 1)}
 	if !c.attach(at) {
 		return wire.Refuse("bad_request", "tag is already in use on this connection")
 	}
@@ -314,6 +344,7 @@ func (s *Server) live(st link.Stream, c *conn, a *authz, req *wire.Request, p *w
 		return wire.Refuse("too_many_viewers", "%d windows already show this terminal", maxViewers)
 	}
 	defer js.leave(at, t)
+	at.typist.Store(t)
 	over := make(chan struct{})
 	if p.Size != nil {
 		js.resize(*p.Size)
@@ -402,6 +433,13 @@ func (s *Server) frames(at *attachment, j *job, t *typist, over <-chan struct{})
 		rtt := at.c.RTT()
 		interval := min(max(rtt/2, minInterval), maxInterval)
 		expire := max(3*rtt, 250*time.Millisecond)
+		back := at.nudged.Swap(false) && now.Sub(lastSent) > 2*minInterval
+		if back { // what is under way got lost
+			for i := range flight {
+				flight[i].at = time.Time{}
+			}
+			lastSent = time.Time{}
+		}
 		var wake time.Time
 		soon := func(t time.Time) {
 			if wake.IsZero() || t.Before(wake) {
@@ -418,7 +456,7 @@ func (s *Server) frames(at *attachment, j *job, t *typist, over <-chan struct{})
 				soon(next)
 			}
 			st := host.Snapshot(last)
-			if last == nil || !st.Equal(last) || echo > lastEcho {
+			if last == nil || !st.Equal(last) || echo > lastEcho || back && baseSeq < seq {
 				seq++
 				b := binary.BigEndian.AppendUint64(nil, at.tag)
 				for _, v := range []uint64{seq, baseSeq, uint64(echo)} {

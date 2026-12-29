@@ -55,6 +55,7 @@ const (
 	DPing byte = 1 // echoed back as DPong with the same payload
 	DPong byte = 2
 	DAck  byte = 3 // 8-byte frame tag, 8-byte sequence number
+	DKeys byte = 4 // 8-byte frame tag, 8-byte input offset, input; answered with DPong
 )
 
 // WriteFrame emits header and payload in one Write so small frames share a packet.

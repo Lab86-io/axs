@@ -327,6 +327,14 @@ func (c *conn) datagrams(ctx context.Context) {
 			if a != nil {
 				a.ack(binary.BigEndian.Uint64(b[9:]))
 			}
+		case len(b) >= 17 && b[0] == wire.DKeys:
+			c.mu.Lock()
+			a := c.live[binary.BigEndian.Uint64(b[1:])]
+			c.mu.Unlock()
+			if a != nil {
+				a.keys(int64(binary.BigEndian.Uint64(b[9:])), b[17:])
+				c.SendDatagram([]byte{wire.DPong})
+			}
 		}
 	}
 }

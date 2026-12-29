@@ -21,9 +21,14 @@ import (
 )
 
 const (
-	pingEvery = 1500 * time.Millisecond
-	deadAfter = 3500 * time.Millisecond // silence that makes us try a new connection
-	joinLimit = 3 * time.Second         // how long a new connection gets to answer
+	pingEvery  = 1500 * time.Millisecond
+	probeEvery = 50 * time.Millisecond // while an answer is overdue
+	probeLater = 200 * time.Millisecond
+	probeFast  = 10 * time.Second        // how long to probe that often
+	maxProbe   = 900                     // bytes of input in one probe
+	deadAfter  = 1200 * time.Millisecond // silence that makes us try a new connection
+	deadTCP    = 3500 * time.Millisecond // the same over TCP, which may be busy repeating
+	joinLimit  = 3 * time.Second         // how long a new connection gets to answer
 
 	// What a host may make this side hold in memory.
 	maxFrames  = 48 << 20  // bytes of screen frames being received
@@ -254,7 +259,7 @@ func (l *Live) run(ctx context.Context) {
 			l.wake() // refreshes "last heard"
 			if cur != nil {
 				silence := cur.silence()
-				if next == nil && (slept || silence > deadAfter) {
+				if next == nil && (slept || silence > cur.deadline()) {
 					l.setOnline(false)
 					try(true)
 				} else if next != nil && silence < 500*time.Millisecond && time.Since(nextAt) > time.Second {
@@ -661,6 +666,55 @@ func (k *liveLink) pong() {
 	}
 }
 
+// patience is how long an answer may take before something must be wrong.
+func (k *liveLink) patience() time.Duration { return 2*k.conn.RTT() + 100*time.Millisecond }
+
+func (k *liveLink) deadline() time.Duration {
+	if k.conn.Proto() == "quic" {
+		return max(deadAfter, 2*k.patience())
+	}
+	return deadTCP
+}
+
+// overdue returns how long to wait before the next probe. A host that has not
+// answered for longer than it should is asked again and again, in packets so
+// small that the first one through ends the wait. Waiting for QUIC's own timers
+// takes longer, because they double each time.
+func (k *liveLink) overdue() (wait time.Duration, asking bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.pinged.IsZero() || k.conn.Proto() != "quic" { // TCP repeats by itself, and in order
+		return 0, false
+	}
+	silent := time.Since(k.pinged)
+	switch {
+	case silent < k.patience():
+		return k.patience() - silent, true
+	case silent < probeFast:
+		return probeEvery, true
+	}
+	return probeLater, true
+}
+
+// expect notes that the host has something to answer.
+func (k *liveLink) expect() {
+	k.mu.Lock()
+	if k.pinged.IsZero() {
+		k.pinged = time.Now()
+	}
+	k.mu.Unlock()
+}
+
+// probe repeats the input that the host has not confirmed.
+func (k *liveLink) probe() {
+	k.l.mu.Lock()
+	b := binary.BigEndian.AppendUint64([]byte{wire.DKeys}, k.tag)
+	b = binary.BigEndian.AppendUint64(b, uint64(k.l.base))
+	b = append(b, k.l.input[:min(len(k.l.input), maxProbe)]...)
+	k.l.mu.Unlock()
+	k.conn.SendDatagram(b)
+}
+
 // send types queued input, reports the window size, and pings.
 func (k *liveLink) send() {
 	tick := time.NewTicker(pingEvery)
@@ -676,6 +730,9 @@ func (k *liveLink) send() {
 		if z := k.resized.Take(); z != nil {
 			wire.WriteJSON(k.st, wire.FControl, wire.Control{Resize: z})
 		}
+		if len(b) > 0 {
+			k.expect()
+		}
 		for len(b) > 0 {
 			n := min(len(b), 32<<10)
 			f := append(binary.BigEndian.AppendUint64(nil, uint64(pos)), b[:n]...)
@@ -685,16 +742,20 @@ func (k *liveLink) send() {
 			pos += int64(n)
 			b = b[n:]
 		}
+		var late <-chan time.Time
+		if wait, asking := k.overdue(); asking {
+			late = time.After(wait)
+		}
 		select {
 		case <-k.ctx.Done():
 			return
 		case <-k.kicks:
-		case <-tick.C:
-			k.mu.Lock()
-			if k.pinged.IsZero() {
-				k.pinged = time.Now()
+		case <-late:
+			if k.silence() >= k.patience() {
+				k.probe()
 			}
-			k.mu.Unlock()
+		case <-tick.C:
+			k.expect()
 			k.conn.SendDatagram(binary.BigEndian.AppendUint64([]byte{wire.DPing}, uint64(time.Now().UnixNano())))
 		}
 	}

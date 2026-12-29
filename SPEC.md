@@ -58,7 +58,7 @@ The same records work over any byte pipe, such as `ssh HOST axs pipe`. TLS still
 
 ### 2.3 Datagrams
 
-A datagram is a 1-byte kind and a payload, under 1000 bytes in total. Kind 1 is a ping, which the peer returns as kind 2. Kind 3 confirms a screen frame (section 8.3). Losing a datagram must never affect correctness.
+A datagram is a 1-byte kind and a payload, under 1000 bytes in total. Kind 1 is a ping, which the peer returns as kind 2. Kind 3 confirms a screen frame (section 8.3). Kind 4 carries keys to a silent host (section 8.4). Losing a datagram must never affect correctness.
 
 ## 3. Identity
 
@@ -227,6 +227,7 @@ The client confirms every frame it can use as a base: datagram kind 3 with the 8
 ### 8.4 The request stream
 
 - Client to server: stdin frames, each starting with the 8-byte offset of its first byte. The server skips bytes that it already has and must end the attachment if bytes are missing. Every key therefore arrives exactly once, across any number of reconnects.
+- A client that has waited too long for an answer (about two round trips and 100 ms) should probe: datagram kind 4 with the 8-byte tag, an 8-byte input offset, and the input from there that the server has not confirmed. It may repeat this every 50 ms. The server treats the input as above, except that it ignores a gap, answers with kind 2, and sends the newest screen again at once, because what it sent before is probably lost. Doing this ends an outage with the first packet that gets through, where QUIC's own timers, which double each time, can take seconds. The same input still goes over the request stream.
 - History frames: the varint number of the first line, then a packed list of lines (section 8.5). These are the lines that left the top of the screen, so that a client can put them in its own scrollback. A server may skip lines that a slow link cannot keep up with.
 - Events: `clipboard`, `notify` and `show`, which the program asked for (section 12.2).
 - `exit`: the result, and the `seq` of the final screen. The client should show that frame before it leaves.

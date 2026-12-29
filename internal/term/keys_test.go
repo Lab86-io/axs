@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestKeys(t *testing.T) {
 		{[]string{"\x16"}, "PASTE"},
 		{[]string{"\x1b[A"}, "T(\x1b[A)"},
 		{[]string{pasteOn + "hello\r~." + pasteOff + "x"}, "T(" + pasteOn + "hello\r~." + pasteOff + "x)"},
-		{[]string{pasteOn, esc[:9], esc[9:] + pasteOff}, "DROP(" + esc + ")"},
+		{[]string{pasteOn + "'" + img[:9], img[9:] + "'" + pasteOff}, "DROP('" + img + "')"},
 		{[]string{pasteOn + "'" + img + "'" + pasteOff}, "DROP('" + img + "')"},
 		{[]string{pasteOn + "/etc/hosts" + pasteOff}, "T(" + pasteOn + "/etc/hosts" + pasteOff + ")"},
 	} {
@@ -46,8 +47,9 @@ func TestKeys(t *testing.T) {
 			t.Errorf("%q:\n got %q\nwant %q", c.in, got, c.want)
 		}
 	}
-	if LocalFile(esc) != img {
-		t.Error("escaped path not recognized")
+	// Terminals on Windows quote a dropped path. The others escape its spaces.
+	if dropped := map[bool]string{true: `"` + img + `"`, false: esc}[runtime.GOOS == "windows"]; LocalFile(dropped) != img {
+		t.Errorf("%s not recognized", dropped)
 	}
 }
 

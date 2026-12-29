@@ -58,7 +58,7 @@ func IsReset(err error) bool {
 
 func QUICConfig(server bool) *quic.Config {
 	c := &quic.Config{
-		MaxIdleTimeout:       30 * time.Second,
+		MaxIdleTimeout:       90 * time.Second, // a tunnel or an elevator should not cost a new connection
 		HandshakeIdleTimeout: 5 * time.Second,
 		MaxIncomingStreams:   512,
 		EnableDatagrams:      true,

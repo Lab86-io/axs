@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,41 @@ func TestSilentPathLoss(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Logf("back after %v", time.Since(t0).Round(10*time.Millisecond))
+	l.Close()
+	kill(t, h.client(id, ""), l.Job())
+}
+
+// After an outage, the first packets through must already carry the keys typed
+// meanwhile, and bring the answer back.
+func TestBackAtOnce(t *testing.T) {
+	t.Parallel()
+	id := newID(t)
+	h := startHost(t, full(id))
+	rl := newRelay(t, h.addr)
+	rl.lag = 50 * time.Millisecond
+	c := h.via(id, rl.pc.LocalAddr().String(), t.TempDir())
+	c.NoTCP = true
+	l := goLive(t, c, tty(`stty raw -echo; echo ready; exec tr abc 123`))
+	waitFor(t, l, 10*time.Second, "ready")
+	var took []time.Duration
+	for i := range 3 {
+		time.Sleep(700 * time.Millisecond)
+		set := func(f func(string, bool) bool) { rl.mu.Lock(); rl.lose = f; rl.mu.Unlock() }
+		set(func(string, bool) bool { return true })
+		time.Sleep(600 * time.Millisecond)
+		l.Input([]byte{"abc"[i]})
+		time.Sleep(time.Duration(900+400*i) * time.Millisecond)
+		if s, _, _ := l.View(); strings.Contains(text(s), "123"[:i+1]) {
+			t.Fatal("answered without a network")
+		}
+		set(nil)
+		took = append(took, waitFor(t, l, 10*time.Second, "123"[:i+1]).Round(time.Millisecond))
+	}
+	t.Logf("back after %v, of which 50ms are the way back", took)
+	slices.Sort(took)
+	if took[1] > 400*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
 	l.Close()
 	kill(t, h.client(id, ""), l.Job())
 }
