@@ -130,7 +130,7 @@ def homebrew():
   def install
     bin.install Dir["axs-*"].first => "axs"
     chmod 0755, bin/"axs"
-    generate_completions_from_executable(bin/"axs", "completion", shells: [:bash, :zsh, :fish])
+    generate_completions_from_executable(bin/"axs", "completion")
   end
 
   def caveats

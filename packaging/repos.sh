@@ -49,6 +49,8 @@ sign --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
 # dnf, yum and zypper
 cd "$out/rpm"
 cp "$from"/*.rpm .
+rpmsign --define "__gpg $(command -v gpg)" --define "_gpg_name $(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')" \
+  --addsign ./*.rpm > /dev/null
 createrepo_c --quiet --general-compress-type=gz . # which every version of dnf reads
 sign --armor --detach-sign -o repodata/repomd.xml.asc repodata/repomd.xml
 cp "$out/key.asc" repodata/repomd.xml.key
@@ -57,8 +59,7 @@ cat > axs.repo <<REPO
 name=axs
 baseurl=$url/rpm
 enabled=1
-# The signed index holds the hash of every package.
 repo_gpgcheck=1
-gpgcheck=0
+gpgcheck=1
 gpgkey=$url/key.asc
 REPO
