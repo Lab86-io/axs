@@ -340,7 +340,7 @@ func TestCommandsAreKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, body, _ := strings.Cut(string(src), "switch cmd {")
+	_, body, _ := strings.Cut(strings.ReplaceAll(string(src), "\r", ""), "switch cmd {")
 	body, _, _ = strings.Cut(body, "\n\tdefault:")
 	hidden := []string{"pipe", "--version", "-h", "--help"}
 	var known []string
@@ -382,8 +382,8 @@ func TestCompletionScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for shell, line := range map[string]string{
-		"bash": `source <(axs completion bash); COMP_WORDS=(axs exec my); COMP_CWORD=2; _axs; echo "${COMPREPLY[@]}"`,
-		"zsh":  `autoload -U compinit; compinit -u -D; source <(axs completion zsh); (( $+functions[_axs] )) && echo mybox`,
+		"bash": `eval "$(axs completion bash)"; COMP_WORDS=(axs exec my); COMP_CWORD=2; _axs; echo "${COMPREPLY[@]}"`,
+		"zsh":  `autoload -U compinit; compinit -u -D; eval "$(axs completion zsh)"; (( $+functions[_axs] )) && echo mybox`,
 		"fish": `axs completion fish | source; complete -C 'axs exec my'`,
 	} {
 		bin, err := exec.LookPath(shell)

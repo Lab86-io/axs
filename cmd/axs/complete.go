@@ -15,11 +15,11 @@ var commands = strings.Fields(`find pair up shell attach ui show run exec ask jo
 // Scripts ask axs itself for the words, so they never go out of date.
 var completions = map[string]string{
 	"bash": `_axs() {
-  local i
-  [ "$COMP_CWORD" -gt 2 ] && { compopt -o default; return; }
+  COMPREPLY=()
+  [ "$COMP_CWORD" -gt 2 ] && return
   COMPREPLY=($(compgen -W "$(axs completion words "$COMP_CWORD" "${COMP_WORDS[1]}" 2>/dev/null)" -- "${COMP_WORDS[COMP_CWORD]}"))
 }
-complete -F _axs axs
+complete -o default -F _axs axs
 `,
 	"zsh": `#compdef axs
 _axs() {
@@ -54,7 +54,7 @@ func cmdCompletion(fs *flag.FlagSet, in []string) {
 		return
 	}
 	if len(a.pos) != 1 || completions[a.pos[0]] == "" {
-		die(fmt.Errorf("usage: axs completion bash|zsh|fish|powershell; for zsh, add this to ~/.zshrc: source <(axs completion zsh)"))
+		die(fmt.Errorf("usage: axs completion bash|zsh|fish|powershell; add this to ~/.zshrc or ~/.bashrc: eval \"$(axs completion zsh)\" (or bash)"))
 	}
 	os.Stdout.WriteString(completions[a.pos[0]])
 }

@@ -5,6 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 VERSION=${1:?usage: packaging/build.sh VERSION}
 export VERSION ARCH
+export GOTOOLCHAIN=auto # nfpm may ask for a newer Go than axs does
 nfpm=github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
 
 here=$(go env GOOS)-$(go env GOARCH)

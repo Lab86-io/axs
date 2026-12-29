@@ -153,7 +153,7 @@ axs edit robot /etc/app.toml --old 'port = 80' --new 'port = 443'
 
 `axs cp` sends many files at once and survives a lost network like everything else. As with rsync, `site/` means what is in the folder and `site` the folder itself, and a file with the same size and time counts as unchanged. It never deletes anything. It copies what a link to a file points to, and it leaves out links to folders and special files, and says so.
 
-`source <(axs completion zsh)` completes commands and the names of your machines. Homebrew and the Linux packages set that up for you.
+`eval "$(axs completion zsh)"` in your `~/.zshrc` completes commands and the names of your machines. Homebrew and the Linux packages set that up for you.
 
 ## Ports
 

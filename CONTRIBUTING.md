@@ -31,11 +31,6 @@ The Rust client library is in `rust/`.
 
 `packaging/` makes the packages, and the test workflow builds them for every change. After a change to `go.mod`, the Nix build fails and prints the new `vendorHash` for `flake.nix`.
 
-The workflow needs these secrets in the repository:
-
-| Secret | What for |
-|---|---|
-| `PACKAGES_KEY` | The private GPG key that signs the apt and dnf repositories |
-| `TAP_KEY` | A deploy key that may write to `Lab86-io/homebrew-tap` |
+The workflow needs one secret, `PACKAGES_KEY`: the private GPG key that signs the apt and dnf repositories. The [Homebrew tap](https://github.com/Lab86-io/homebrew-tap) fetches the new formula by itself every few hours. `gh workflow run update -R Lab86-io/homebrew-tap` makes it do so now.
 
 npm, PyPI and crates.io trust the workflow itself, without a secret. Set the variables `PUBLISH_NPM`, `PUBLISH_PYPI` and `PUBLISH_CRATE` to `yes` once the package there lists `release.yml` as its trusted publisher.

@@ -40,7 +40,7 @@ func Pair(ctx context.Context, id *ident.Identity, addr, code, name string) (ide
 			return conn, err
 		}
 		defer st.CancelRead()
-		st.SetReadDeadline(time.Now().Add(10 * time.Second))
+		st.SetReadDeadline(time.Now().Add(30 * time.Second)) // a small machine needs a while to check a code
 		if err := wire.WriteJSON(st, wire.FRequest, wire.Request{V: wire.Version, Op: "pair", ID: NewID(), TS: time.Now().UnixMilli(), Params: params}); err != nil {
 			return conn, err
 		}
