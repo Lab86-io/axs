@@ -124,13 +124,13 @@ func (s *Server) tunnel(st link.Stream, c *conn, a *authz, req *wire.Request, p 
 	s.tun.mu.Lock()
 	t := s.tun.m[key]
 	if t == nil {
-		if e := a.allowsAddr(p.Addr); e != nil {
-			s.tun.mu.Unlock()
-			return e
-		}
 		if p.Addr == "" || p.Recv != 0 || p.From != 0 {
 			s.tun.mu.Unlock()
 			return &wire.Error{Code: "no_such_conn", Message: "the host no longer holds this connection", Executed: wire.ExecUnknown, Retry: "never"}
+		}
+		if e := a.allowsAddr(p.Addr); e != nil {
+			s.tun.mu.Unlock()
+			return e
 		}
 		t = &tunnel{peer: a.peer, addr: p.Addr, ready: make(chan struct{})}
 		if !s.tun.add(key, t) {

@@ -359,6 +359,8 @@ func TestNetRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCode(t, try("127.0.0.1:22"), "forbidden")
+	// A tunnel that the host has lost is gone, and not forbidden.
+	wantCode(t, c.Call(ctxT(t), "tcp", wire.TCPParams{Conn: NewID(), Recv: 5}, 0, nil, nil, nil), "no_such_conn")
 	wantCode(t, c.Listen(ctxT(t), "127.0.0.1:0", nil, nil), "forbidden")
 	h.authorize(server.AuthEntry{Key: id.Pub, Caps: wire.Caps{Ops: []string{"exec"}}})
 	wantCode(t, try(addr), "forbidden")

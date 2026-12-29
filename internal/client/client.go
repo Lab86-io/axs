@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/ident"
@@ -299,7 +300,11 @@ func (c *Client) recover(ctx context.Context, conn link.Conn, err error) bool {
 	if conn.Rejected(ctx, err) {
 		return true
 	}
-	c.drop(conn)
+	// A stream that broke alone says nothing about the connection, which other
+	// requests may be using.
+	if alone := link.IsReset(err) || errors.Is(err, io.ErrUnexpectedEOF); !alone || conn.Context().Err() != nil {
+		c.drop(conn)
+	}
 	return false
 }
 
@@ -379,11 +384,42 @@ func backoff(ctx context.Context, n int) {
 	}
 }
 
+// tries is what is known about a request that may have been sent repeatedly.
+type tries struct {
+	sent  bool // this attempt may have reached the host; try sets it
+	doubt bool // an earlier one may have
+}
+
+func (a *tries) reached() bool { return a.sent || a.doubt }
+
+// settle corrects a refusal that says "not executed" but only means the last
+// attempt, when an earlier one may have been accepted.
+func (a *tries) settle(err error, op, job string) error {
+	var we *wire.Error
+	if !a.doubt || !errors.As(err, &we) || we.Executed != wire.ExecNo {
+		return err
+	}
+	switch we.Code { // the host remembers these for a request id
+	case "spawn_failed", "unsafe_argument", "precondition_failed", "no_match", "ambiguous", "not_running":
+		return err
+	case "not_found": // no such program
+		if op == "exec" {
+			return err
+		}
+	}
+	e := *we
+	e.Executed, e.Job = wire.ExecUnknown, job
+	return &e
+}
+
 // retry runs try until it succeeds, the server answers with an error, or the
-// window closes. try must be safe to repeat, which same-id requests are.
-func (c *Client) retry(ctx context.Context, try func() (link.Conn, error)) error {
-	deadline := time.Now().Add(c.RetryFor)
+// host was out of reach for too long. try must be safe to repeat, which same-id
+// requests are.
+func (c *Client) retry(ctx context.Context, a *tries, try func() (link.Conn, error)) error {
+	var deadline time.Time
 	for n := 0; ; n++ {
+		a.sent = false
+		began := time.Now()
 		conn, err := try()
 		if err == nil {
 			return nil
@@ -395,10 +431,18 @@ func (c *Client) retry(ctx context.Context, try func() (link.Conn, error)) error
 			continue
 		}
 		if !errors.As(err, &we) {
-			again = c.recover(ctx, conn, err)
+			if again = c.recover(ctx, conn, err); again {
+				a.sent = false // the host never saw it
+			}
+			a.doubt = a.doubt || a.sent
 		}
 		if stop != nil {
 			return stop
+		}
+		// A long wait for an answer is not a failure to reach the host, so the
+		// time to do that starts after it.
+		if deadline.IsZero() || a.sent && time.Since(began) > c.RetryFor && answered(conn) {
+			n, deadline = 0, time.Now().Add(c.RetryFor)
 		}
 		if time.Now().After(deadline) {
 			return err
@@ -406,6 +450,19 @@ func (c *Client) retry(ctx context.Context, try func() (link.Conn, error)) error
 		if !again {
 			backoff(ctx, n)
 		}
+	}
+}
+
+// answered reports whether the host has said anything on this connection.
+func answered(conn link.Conn) bool {
+	if conn == nil {
+		return false
+	}
+	select {
+	case <-conn.HandshakeComplete():
+		return true
+	default:
+		return false
 	}
 }
 
@@ -433,13 +490,14 @@ func (c *Client) CallID(ctx context.Context, id, op string, params any, typ byte
 	if err != nil {
 		return err
 	}
-	sent, delivered := false, false
-	err = c.retry(ctx, func() (link.Conn, error) {
+	var a tries
+	delivered := false
+	err = c.retry(ctx, &a, func() (link.Conn, error) {
 		conn, st, err := c.open(ctx, op, id, raw)
+		a.sent = st != nil
 		if err != nil {
 			return conn, err
 		}
-		sent = true
 		defer st.CancelRead()
 		stop := context.AfterFunc(ctx, func() { st.CancelRead(); st.CancelWrite() })
 		defer stop()
@@ -495,7 +553,8 @@ func (c *Client) CallID(ctx context.Context, id, op string, params any, typ byte
 			}
 		}
 	})
-	return lost(err, sent, "same_id", jobFor(op, c.id.Pub, id))
+	job := jobFor(op, c.id.Pub, id)
+	return lost(a.settle(err, op, job), a.reached(), "same_id", job)
 }
 
 // Fetch is Call for a body that should fit in memory. The host's word on its
@@ -578,7 +637,8 @@ func (c *Client) Attach(ctx context.Context, job string, s Streams) (*wire.JobRe
 }
 
 func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, execID string, execParams []byte) (*wire.JobResult, error) {
-	started := execID == "" // attaching to a job that exists
+	var started atomic.Bool
+	started.Store(execID == "") // attaching to a job that exists
 
 	var in chan []byte
 	if s.Stdin != nil {
@@ -601,30 +661,44 @@ func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, exe
 			}
 		}()
 	}
+	// Input sent before the job was known to run. If that attempt fails, the host
+	// may not have it, so the next one sends it again.
+	var early [][]byte
 	var offOut, offErr int64
 	var res wire.JobResult
-	var sent, contact bool
+	var a tries
+	var contact bool
 	try := func() (link.Conn, error) {
 		op, id, raw := "exec", execID, execParams
-		if started {
+		if started.Load() {
 			op, id = "job.attach", NewID()
 			raw, _ = wire.Marshal(wire.JobParams{Job: job, OffsetOut: offOut, OffsetErr: offErr})
 		}
 		conn, st, err := c.open(ctx, op, id, raw)
+		a.sent = st != nil
 		if err != nil {
 			return conn, err
 		}
-		sent = true
-		over := make(chan struct{})
-		defer close(over)
-		defer st.CancelRead()
+		over, fed := make(chan struct{}), make(chan struct{})
+		defer func() {
+			close(over)
+			st.CancelRead()
+			st.CancelWrite()
+			<-fed // or it could take input away from the next attempt
+		}()
 		// Piped stdin belongs to the first stream only. A terminal keeps typing
 		// after a reattach.
 		feed := in
-		if started && !interactive {
-			feed = nil
+		if started.Load() {
+			if early = nil; !interactive {
+				feed = nil
+			}
 		}
 		go func() {
+			defer close(fed)
+			for _, b := range early {
+				wire.WriteFrame(st, wire.FStdin, b)
+			}
 			for {
 				select {
 				case b, ok := <-feed:
@@ -633,9 +707,12 @@ func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, exe
 						if !interactive {
 							st.Close()
 						}
-					} else {
-						wire.WriteFrame(st, wire.FStdin, b)
+						continue
 					}
+					if early = append(early, b); started.Load() {
+						early = nil
+					}
+					wire.WriteFrame(st, wire.FStdin, b)
 				case ctl := <-s.Control:
 					wire.WriteJSON(st, wire.FControl, ctl)
 				case <-over:
@@ -666,7 +743,7 @@ func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, exe
 					return conn, err
 				}
 				if ev.Type == "started" {
-					started = true
+					started.Store(true)
 				} else if ev.Type == "exit" {
 					return conn, json.Unmarshal(ev.Result, &res)
 				}
@@ -675,15 +752,25 @@ func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, exe
 	}
 	deadline := time.Now().Add(c.RetryFor)
 	for n := 0; ; n++ {
-		contact = false
+		contact, a.sent = false, false
 		conn, err := try()
 		if err == nil {
 			return &res, nil
 		}
 		if e := final(ctx, err); e != nil {
+			var we *wire.Error
+			if e = a.settle(e, "exec", job); execID != "" && started.Load() && errors.As(e, &we) {
+				x := *we
+				x.Executed, x.Job = wire.ExecYes, job
+				e = &x
+			}
 			return nil, e
 		}
 		again := c.recover(ctx, conn, err)
+		if again {
+			a.sent = false // the host never saw it
+		}
+		a.doubt = a.doubt || a.sent
 		if contact {
 			// The job was live, so this is an interruption: start a longer window.
 			n, deadline = 0, time.Now().Add(c.ReattachFor)
@@ -692,9 +779,9 @@ func (c *Client) live(ctx context.Context, s Streams, interactive bool, job, exe
 			}
 		}
 		if time.Now().After(deadline) {
-			e := lost(err, sent, "same_id", job)
+			e := lost(err, a.reached(), "same_id", job)
 			var we *wire.Error
-			if started && errors.As(e, &we) {
+			if started.Load() && errors.As(e, &we) {
 				we.Executed, we.Retry, we.Job = wire.ExecYes, "never", job
 				we.Message = "the job is still on the host; attach to it to continue. " + we.Message
 			}

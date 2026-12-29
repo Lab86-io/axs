@@ -18,6 +18,7 @@ import (
 
 const (
 	historyLines = 5000
+	maxQueued    = 64 // events that wait to be delivered
 	maxImageSide = 8192
 	maxImageSize = 8 << 20
 )
@@ -59,10 +60,35 @@ func NewHost(w, h int, reply io.Writer) *Host {
 			t.hist = append([][]byte(nil), t.hist[len(t.hist)-historyLines:]...)
 		}
 	})
+	// The handler may need locks that a writer holds, so it runs on its own, and
+	// one event after the other. A flood drops the newest.
+	var queue struct {
+		sync.Mutex
+		events []Event
+	}
 	event := func(e Event) {
-		if t.OnEvent != nil {
-			go t.OnEvent(e)
+		if t.OnEvent == nil {
+			return
 		}
+		queue.Lock()
+		defer queue.Unlock()
+		if len(queue.events) >= maxQueued {
+			return
+		}
+		if queue.events = append(queue.events, e); len(queue.events) > 1 {
+			return // the one that runs takes it
+		}
+		go func() {
+			queue.Lock()
+			defer queue.Unlock()
+			for len(queue.events) > 0 {
+				e := queue.events[0]
+				queue.Unlock()
+				t.OnEvent(e)
+				queue.Lock()
+				queue.events = queue.events[1:]
+			}
+		}()
 	}
 	set := func(on bool) func(ansi.Mode) {
 		return func(m ansi.Mode) {

@@ -41,8 +41,8 @@ After the TLS handshake, both sides send records: a 1-byte type, a 4-byte big-en
 
 | Type | Name | Payload |
 |---|---|---|
-| 1 | open | none. Opens a stream that has no data yet |
-| 2 | data | stream bytes. Also opens the stream |
+| 1 | open | none. Always the first record of a stream |
+| 2 | data | stream bytes |
 | 3 | fin | none. Clean end of the sender's side |
 | 4 | reset | none. The sender abandoned its side |
 | 5 | stop | none. The receiver wants no more data |
@@ -52,6 +52,7 @@ After the TLS handshake, both sides send records: a 1-byte type, a 4-byte big-en
 | 9 | pong | the bytes of a ping, on stream 0 |
 
 - Client streams have odd numbers and server streams have even ones. Server streams are one-way.
+- Numbers grow and are never used again. Records for a stream that was not opened, or is over, are ignored, because they may cross with its end.
 - Each stream starts with a window of 1 MiB. A peer that sends more than it was allowed has broken the connection.
 - A receiver must bound the work that pings cause. It may answer only the newest one.
 
@@ -120,6 +121,8 @@ This rule is what makes retries, and early data, safe.
 - `exec` records are written to disk before the process starts and are kept for at least 24 hours. Records for other operations are kept for at least 15 minutes. Both exceed the 10-minute span in which a request can be fresh.
 - Ids of `job.attach`, `job.live`, `tcp` and `tcp.listen` are single-use, because those streams carry input. What they resume is named inside `params` instead.
 - A client that loses its connection retries with the same `id` and a new `ts`.
+- A refusal may only be about the attempt that it answers. The server checks permissions, for example, before it looks up the `id`. So if an earlier attempt may have reached the server, a client must report `unknown` instead of `no`. The exceptions are errors that the server remembers for the `id`: `spawn_failed`, `unsafe_argument`, `not_found` from `exec`, `precondition_failed`, `no_match`, `ambiguous` and `not_running`.
+- Input counts too. If the server rejects early data, or the first attempt at an `exec` is lost before `started`, the client must send the input again from its first byte.
 
 ### 5.2 Early data
 
@@ -143,7 +146,7 @@ Every error answers two questions: did it happen, and may I retry?
 Codes:
 
 - Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal` `join` `join_failed` `not_pairing` `pair_failed`
-- Jobs: `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
+- Jobs: `not_found` (no such program) `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
 - Files: `not_found` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
 - Tunnels: `connect_failed` `listen_failed` `no_such_conn` `too_many_connections` `reset`
 - Added by clients: `unreachable` `connection_lost` `host_key_mismatch` `bad_response`
@@ -229,7 +232,7 @@ The server sends each frame on its own one-way stream: the 8-byte big-endian `ta
 - `base`: the frame that the change applies to. 0 means an empty 1 by 1 screen.
 - `echo`: how many of the viewer's input bytes this screen reflects. The server counts a byte once the program had 50 ms to react to it.
 
-A client shows the newest complete frame and ignores older ones. A frame whose `base` it no longer has is dropped. Because frames are independent streams, a lost packet delays only the frame it belonged to.
+A client shows the newest complete frame and ignores older ones. If a client no longer has the `base` of a newer frame, it must end the attachment and join again, because the server may go on building on that base. Because frames are independent streams, a lost packet delays only the frame it belonged to.
 
 The server should send at most one frame per half round trip, keep few frames unconfirmed, and abandon a frame once it is probably lost and a newer one exists.
 
@@ -242,7 +245,7 @@ The client confirms every frame it can use as a base: datagram kind 3 with the 8
 - Client to server: stdin frames, each starting with the 8-byte offset of its first byte. The server skips bytes that it already has and must end the attachment if bytes are missing. Every key therefore arrives exactly once, across any number of reconnects.
 - A client that has waited too long for an answer (about two round trips and 100 ms) should probe: datagram kind 4 with the 8-byte tag, an 8-byte input offset, and the input from there that the server has not confirmed. It may repeat this every 50 ms. The server treats the input as above, except that it ignores a gap, answers with kind 2, and sends the newest screen again at once, because what it sent before is probably lost. Doing this ends an outage with the first packet that gets through, where QUIC's own timers, which double each time, can take seconds. The same input still goes over the request stream.
 - History frames: the varint number of the first line, then a packed list of lines (section 8.5). These are the lines that left the top of the screen, so that a client can put them in its own scrollback. A server may skip lines that a slow link cannot keep up with.
-- Events: `clipboard`, `notify` and `show`, which the program asked for (section 12.2).
+- Events, which the program asked for (section 12.2): `clipboard` with `{"data": base64}`, `notify` with `{"text": …}` and `show` with `{"text": target}`. They arrive in order. A server may drop some when there are too many.
 - `exit`: the result, and the `seq` of the final screen. The client should show that frame before it leaves.
 
 ### 8.5 Encoding
@@ -305,7 +308,7 @@ A client may show typed characters before the host confirms them. It should do s
 - Data: the 8-byte offset of the first byte, then bytes. No bytes means the end of that direction, which counts as one more byte.
 - Ack: the 8-byte count of bytes received.
 
-Each side keeps what the other has not confirmed. After a lost connection, the client sends a new `tcp` request with the same `conn`, and both continue at `recv`. The programs at the two ends do not notice. A server should hold a tunnel without a client for some minutes. If it no longer has the connection, it must answer `no_such_conn` and must not dial again.
+Each side keeps what the other has not confirmed. After a lost connection, the client sends a new `tcp` request with the same `conn`, and both continue at `recv`. The programs at the two ends do not notice. A server should hold a tunnel without a client for some minutes. Once a tunnel was open, the client must leave out `addr` when it resumes. If the server no longer has the connection, it must answer `no_such_conn` and must not dial again.
 
 An `error` event reports that one end's connection broke. What that end sent before it broke must still be delivered.
 
@@ -370,14 +373,14 @@ The server must refuse its own address, because other users of the same machine 
 
 Two machines that share nothing yet can be introduced with a short code that a person carries from one to the other. No key has to be copied or compared.
 
-1. The host makes a code of 8 random characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` and shows it as `XXXX-XXXX`. It is good for one client, for at most 10 minutes and for at most 5 wrong tries. Before use, both sides turn letters into capitals and drop everything that is not in the alphabet.
+1. The host makes a code of 8 random characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` and shows it as `XXXX-XXXX`. It is good for one client, for at most 10 minutes and for at most 5 wrong tries. Both sides accept small letters, spaces and hyphens in it, and compute with the 8 capital letters and digits. Anything else is a typing error, which the client should report without using up a try.
 2. The client connects without knowing the host's key. It must not send early data or use a session ticket. Once the handshake is complete, both sides compute, for this connection only:
 
    - `salt`: 32 bytes from the TLS exporter with the label `EXPORTER-axs-pair` and an empty context
    - `k`: Argon2id of the code with this salt, 3 passes, 64 MiB, 4 lanes, 32 bytes (RFC 9106, second recommended option)
    - `proof(who)`: HMAC-SHA256 with key `k` over `axs pair `, `who`, a newline, the host's key, a newline and the client's key, with keys written as in section 3
 
-3. The client sends the operation `pair` with `{"proof": …, "name": "laptop"}`, where `proof` is `proof("client")` in unpadded base64url.
+3. The client sends the operation `pair` with `{"proof": …, "name": "laptop"}`, where `proof` is `proof("client")` in unpadded base64url. Another connection has another proof, so each attempt uses a new `id`.
 4. The host checks the proof. It then saves the client's key with the permissions that its owner chose, uses up the code, and answers `{"proof": …, "name": "robot"}` with `proof("host")`.
 5. The client must check that proof before it saves the host's key.
 

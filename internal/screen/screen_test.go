@@ -314,3 +314,25 @@ func mustPNG(m image.Image) []byte {
 	}
 	return b.Bytes()
 }
+
+func TestEventsKeepTheirOrder(t *testing.T) {
+	h := NewHost(80, 24, io.Discard)
+	got := make(chan Event, 100)
+	h.OnEvent = func(e Event) { time.Sleep(time.Millisecond); got <- e }
+	for i := range 40 {
+		fmt.Fprintf(h, "\x1b]9;message %d\a", i)
+	}
+	for i := range 40 {
+		if e := <-got; e.Text != fmt.Sprintf("message %d", i) {
+			t.Fatalf("message %d was %q", i, e.Text)
+		}
+	}
+	h.OnEvent = func(e Event) { time.Sleep(time.Millisecond); got <- e } // a flood is cut short, and ends
+	for i := range 5000 {
+		fmt.Fprintf(h, "\x1b]9;flood %d\a", i)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := len(got); n == 0 || n > 100 {
+		t.Fatal(n)
+	}
+}

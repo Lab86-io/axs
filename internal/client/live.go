@@ -78,7 +78,8 @@ type LiveEvent struct {
 	wire.TermEvent
 }
 
-// Live starts p on the host, or joins job when p is nil.
+// Live starts p on the host, or joins job when p is nil. A client can show one
+// terminal at a time, because it takes all screen frames on its connection.
 func (c *Client) Live(ctx context.Context, p *wire.ExecParams, job string, size wire.PTY) (*Live, error) {
 	l := &Live{c: c, viewer: NewID(), job: job, size: &size, histNext: -1, state: screen.New(int(size.Cols), int(size.Rows)),
 		notify: make(chan struct{}, 1), events: make(chan LiveEvent, 32), done: make(chan struct{})}
@@ -796,6 +797,7 @@ func (c *Client) Tunnel(ctx context.Context, conn, addr string, nc pipe.Local) e
 			ok, refused := r.outcome()
 			if ok {
 				opened, n, lost = true, 0, time.Now()
+				addr = "" // a host that lost the connection must say so, and not make another
 			}
 			if refused != nil {
 				err = refused

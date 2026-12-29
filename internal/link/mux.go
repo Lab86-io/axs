@@ -15,7 +15,7 @@ import (
 
 // The TCP multiplexer. Each record is type(1) stream(4) length(4) payload.
 const (
-	mOpen   byte = iota + 1 // implied by the first data; sent so empty streams exist
+	mOpen   byte = iota + 1 // always first, so empty streams exist
 	mData                   // payload bytes
 	mFin                    // clean end of the sender's side
 	mReset                  // sender abandoned its side

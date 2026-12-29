@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/ident"
@@ -18,7 +19,8 @@ func Pair(ctx context.Context, id *ident.Identity, addr, code, name string) (ide
 	c.unpinned = true
 	defer c.Close()
 	var key, there string
-	err := c.retry(ctx, func() (link.Conn, error) {
+	var a tries
+	err := c.retry(ctx, &a, func() (link.Conn, error) {
 		conn, err := c.connect(ctx)
 		if err != nil {
 			return nil, err
@@ -44,24 +46,38 @@ func Pair(ctx context.Context, id *ident.Identity, addr, code, name string) (ide
 		if err := wire.WriteJSON(st, wire.FRequest, wire.Request{V: wire.Version, Op: "pair", ID: NewID(), TS: time.Now().UnixMilli(), Params: params}); err != nil {
 			return conn, err
 		}
+		a.sent = true
 		st.Close()
 		ev, err := readEvent(st)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return conn, unfinished(addr)
+		}
 		if err != nil {
 			return conn, err
 		}
-		var a wire.Pair
-		if err := json.Unmarshal(ev.Result, &a); err != nil {
+		var r wire.Pair
+		if err := json.Unmarshal(ev.Result, &r); err != nil {
 			return conn, err
 		}
-		if !p.Check("host", a.Proof) {
+		if !p.Check("host", r.Proof) {
 			return conn, &wire.Error{Code: "pair_failed", Message: "the machine at " + addr + " does not know the code, so it is not the one you want", Executed: wire.ExecNo, Retry: "never"}
 		}
-		there = ident.ShortName(a.Name)
+		there = ident.ShortName(r.Name)
 		return conn, nil
 	})
 	var we *wire.Error
-	if err != nil && !errors.As(err, &we) {
+	if err = a.settle(err, "pair", ""); err != nil && !errors.As(err, &we) {
+		if a.reached() {
+			return ident.Address{}, "", unfinished(addr)
+		}
 		err = &wire.Error{Code: "unreachable", Message: "no axs server answers at " + addr, Executed: wire.ExecNo, Retry: "after_change"}
 	}
 	return ident.Address{Key: key, Addr: addr}, there, err
+}
+
+// unfinished is for a proof that was sent and not answered. The host may know us
+// by now, and takes the same code from us again.
+func unfinished(addr string) error {
+	return &wire.Error{Code: "connection_lost", Message: "the machine at " + addr + " did not answer in time; run the same command again while it shows the code",
+		Executed: wire.ExecUnknown, Retry: "same_id"}
 }

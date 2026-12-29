@@ -25,7 +25,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       # "go install" takes the version from the source, so it has to agree.
-      - run: test "$(go run ./cmd/axs version)" = "axs/${VERSION#v}"
+      - run: test "$(go run ./cmd/axs version)" = "axs/${VERSION#v}" && grep -qx "version = \"${VERSION#v}\"" rust/Cargo.toml
       - run: go test ./...
       - run: scripts/build.sh "${VERSION#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
       - run: packaging/build.sh "${VERSION#v}"
