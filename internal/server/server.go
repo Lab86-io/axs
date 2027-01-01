@@ -20,7 +20,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/quic"
@@ -32,9 +31,12 @@ import (
 )
 
 const (
-	opRetention  = 15 * time.Minute // must exceed 2x the freshness window
-	strangerTime = 10 * time.Second // to make one permitted request
-	refusalBurst = 100              // refused strangers logged at once; then one per second
+	opRetention    = 15 * time.Minute // must exceed 2x the freshness window
+	strangerTime   = 10 * time.Second // to make one permitted request
+	strangerAsks   = 16               // requests at once before that
+	maxStrangers   = 256              // connections before that
+	maxStrangersIP = 64               // of those, from one address
+	refusalBurst   = 100              // refused strangers logged at once; then one per second
 )
 
 type Server struct {
@@ -49,7 +51,10 @@ type Server struct {
 	ops   opCache
 	tun   tunnels
 	pairs pairGuard
-	fsMu  sync.Mutex // serializes check-then-rename
+
+	strangers *link.Gate // connections that nobody let in yet
+
+	fsMu sync.Mutex // serializes check-then-rename
 
 	auditMu sync.Mutex
 	audit   *os.File
@@ -83,7 +88,8 @@ func New(state string, quiet bool) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{MaxOutput: 1 << 30, Recheck: 5 * time.Second, id: id, state: state, home: home, quiet: quiet, Devices: tailnet.Read}
+	s := &Server{MaxOutput: 1 << 30, Recheck: 5 * time.Second, id: id, state: state, home: home, quiet: quiet, Devices: tailnet.Read,
+		strangers: link.NewGate(maxStrangers, maxStrangersIP)}
 	s.ops.m = map[string]*opEntry{}
 	s.tun.m, s.tun.l, s.tun.open = map[string]*tunnel{}, map[string]*listener{}, map[string]int{}
 	if s.jobs, err = loadJobs(filepath.Join(state, "jobs")); err != nil {
@@ -158,18 +164,9 @@ func (s *Server) resetKey(port string) *quic.StatelessResetKey {
 }
 
 func (s *Server) serveQUIC(ctx context.Context, pc net.PacketConn) error {
-	var sec, n atomic.Int64
-	tr := &quic.Transport{
-		Conn:              pc,
-		StatelessResetKey: s.resetKey(""), // clients notice a restarted server at once
-		VerifySourceAddress: func(net.Addr) bool {
-			// Under load, make clients prove their address before we do any work.
-			if now := time.Now().Unix(); sec.Swap(now) != now {
-				n.Store(0)
-			}
-			return n.Add(1) > 200
-		},
-	}
+	// With the reset key, clients notice a restarted server at once.
+	tr := &quic.Transport{Conn: pc, StatelessResetKey: s.resetKey("")}
+	s.strangers.Guard(tr, nil)
 	defer tr.Close()
 	ln, err := tr.ListenEarly(ident.ServerTLS(s.id), link.QUICConfig(true))
 	if err != nil {
@@ -185,7 +182,7 @@ func (s *Server) serveQUIC(ctx context.Context, pc net.PacketConn) error {
 			}
 			return err
 		}
-		go s.serveConn(ctx, link.QUIC(c, nil))
+		go s.serveClient(ctx, link.QUIC(c, nil), func(c link.Conn) { link.Admit(c) })
 	}
 }
 
@@ -193,7 +190,6 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 	defer context.AfterFunc(ctx, func() { tl.Close() })()
 	conf := ident.ServerTLS(s.id)
 	conf.SessionTicketsDisabled = true // they save no round trip here
-	g := link.NewGate()
 	for {
 		nc, err := tl.Accept()
 		if err != nil {
@@ -207,22 +203,22 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 			}
 			return err
 		}
-		ip, _, _ := net.SplitHostPort(nc.RemoteAddr().String())
-		if !g.Enter(ip) {
+		leave := s.strangers.Enter(nc.RemoteAddr())
+		if leave == nil {
 			nc.Close()
 			continue
 		}
 		go func() {
+			defer leave()
 			tc := tls.Server(nc, conf)
 			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			err := tc.HandshakeContext(hctx)
 			cancel()
-			g.Leave(ip)
 			if err != nil {
 				nc.Close()
 				return
 			}
-			s.serveConn(ctx, link.Mux(tc, false))
+			s.serveClient(ctx, link.Mux(tc, false), func(c link.Conn) { leave(); link.Admit(c) })
 		}()
 	}
 }
@@ -230,9 +226,9 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 // conn is one client connection and the terminals it is showing.
 type conn struct {
 	link.Conn
-	from  netip.Addr  // where the client is, as far as the network can tell
-	known atomic.Bool // has made a permitted request
-	meet  func()      // through a relay: lets the client know where we are
+	from  netip.Addr    // where the client is, as far as the network can tell
+	known chan struct{} // closed once it has made a permitted request
+	admit func()
 
 	mu     sync.Mutex
 	live   map[uint64]*attachment
@@ -331,10 +327,11 @@ func (c *conn) datagrams(ctx context.Context) {
 	}
 }
 
-func (s *Server) serveConn(ctx context.Context, lc link.Conn) { s.serveClient(ctx, lc, nil) }
-
-func (s *Server) serveClient(ctx context.Context, lc link.Conn, meet func()) {
-	c := &conn{Conn: lc, meet: meet, from: address(lc.RemoteAddr()), live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
+// serveClient answers one client. It calls admit after the first request that is
+// permitted.
+func (s *Server) serveClient(ctx context.Context, lc link.Conn, admit func(link.Conn)) {
+	known := make(chan struct{})
+	c := &conn{Conn: lc, known: known, admit: sync.OnceFunc(func() { close(known); admit(lc) }), from: address(lc.RemoteAddr()), live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
 	defer c.CloseWithError(0, "")
 	// A resumed session already names its client key. A fresh one must finish the
 	// handshake first, because until then the client has proved nothing.
@@ -351,18 +348,38 @@ func (s *Server) serveClient(ctx context.Context, lc link.Conn, meet func()) {
 	}
 	// Anyone can connect. Only a permitted request earns the right to stay.
 	defer time.AfterFunc(strangerTime, func() {
-		if !c.known.Load() {
+		select {
+		case <-known:
+		default:
 			c.CloseWithError(1, "no permitted request")
 		}
 	}).Stop()
 	go c.datagrams(ctx)
 	go s.recheck(c, peer)
+	few := make(chan struct{}, strangerAsks)
 	for {
 		st, err := c.Accept(ctx)
 		if err != nil {
 			return
 		}
-		go s.serveStream(st, c, peer)
+		held := false
+		select {
+		case <-known:
+		default:
+			select {
+			case few <- struct{}{}:
+				held = true
+			case <-known:
+			case <-c.Context().Done():
+				return
+			}
+		}
+		go func() {
+			s.serveStream(st, c, peer)
+			if held {
+				<-few
+			}
+		}()
 	}
 }
 
@@ -418,9 +435,7 @@ func (s *Server) serveStream(st link.Stream, c *conn, peer string) {
 	}
 	s.record(peer, a, &req, e) // before acting, so a crash cannot hide a command
 	if e == nil {
-		if !c.known.Swap(true) && c.meet != nil {
-			go c.meet()
-		}
+		c.admit()
 		if e = s.dispatch(st, c, a, &req); e != nil {
 			s.record(peer, a, &req, e)
 		}

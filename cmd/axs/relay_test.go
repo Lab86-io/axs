@@ -193,6 +193,60 @@ func TestPairingReplaced(t *testing.T) {
 	gone("after a local code replaced the other")
 }
 
+// Nothing stays on when axs pair had no chance to clean up.
+func TestPairingKilled(t *testing.T) {
+	t.Parallel()
+	at := startRelay(t)
+	a := newMachine(t)
+	a.env = []string{"AXS_RELAY=" + at}
+	a.serve()
+	p := filepath.Join(a.home, "server", "pairing.json")
+	late := func() { // ten minutes pass
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var open map[string]any
+		json.Unmarshal(b, &open)
+		open["expires"] = 1
+		b, _ = json.Marshal(open)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for t0 := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+			if _, err := os.Stat(p); err != nil {
+				return
+			} else if time.Since(t0) > 10*time.Second {
+				t.Fatal("the code is still there")
+			}
+		}
+	}
+	on := func() {
+		t.Helper()
+		if out := a.must("relay"); !strings.Contains(out, "can be reached") {
+			t.Errorf("the relay is off: %s", out)
+		}
+	}
+	_, _, ps := a.showCodeIn()
+	ps.Kill()
+	on()
+	late()
+	if out, _, _ := a.axs("", "relay"); !strings.Contains(out, "does not use a relay") {
+		t.Errorf("the relay is still on: %s", out)
+	}
+	// But what the owner chose meanwhile stays.
+	_, _, ps = a.showCodeIn()
+	ps.Kill()
+	a.must("relay", "on")
+	late()
+	on()
+	a.must("relay", "off")
+	if out, _, _ := a.axs("", "relay"); !strings.Contains(out, "is off") {
+		t.Errorf("%s", out)
+	}
+}
+
 // Without a relay the code still works nearby, and says so.
 func TestPairWithoutRelay(t *testing.T) {
 	t.Parallel()
@@ -233,6 +287,14 @@ func TestLearnReach(t *testing.T) {
 	} {
 		if got := learnReach(x.have, wire.Reach{At: x.at, Relay: relay}, x.away); got.Addr != x.want || got.Relay != relay {
 			t.Errorf("%+v and %s: %+v", x.have, x.at, got)
+		}
+	}
+	// No host sends us to ourselves, or to what is only near us.
+	for _, bad := range []string{"127.0.0.1:22", "[::1]:22", "localhost:22", "169.254.169.254:80", "[fe80::1]:443", "0.0.0.0:443", "224.0.0.1:443"} {
+		for _, have := range []string{"", relay} {
+			if got := learnReach(hostEntry{Addr: id, Relay: have}, wire.Reach{Relay: id + bad}, true); got.Relay != have {
+				t.Errorf("%s: %+v", bad, got)
+			}
 		}
 	}
 	// The last way to a machine is not forgotten.

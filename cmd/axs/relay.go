@@ -87,7 +87,7 @@ func cmdRelay(ctx context.Context, fs *flag.FlagSet, in []string) {
 		if !ok {
 			die(errors.New("say which relay to use: axs relay on axs://KEY@HOST:PORT"))
 		}
-		if err := server.WriteRelay(stateDir(), &at); err != nil {
+		if err := server.ChooseRelay(stateDir(), &at); err != nil {
 			die(err)
 		}
 		if !listening(runningAt()) {
@@ -99,7 +99,7 @@ func cmdRelay(ctx context.Context, fs *flag.FlagSet, in []string) {
 		}
 		relayStatus(ctx)
 	case a.pos[0] == "off" && len(a.pos) == 1:
-		if err := server.WriteRelay(stateDir(), nil); err != nil {
+		if err := server.ChooseRelay(stateDir(), nil); err != nil {
 			die(err)
 		}
 		fmt.Println("The relay is off. Only machines on your own networks can reach this one now.")
@@ -207,7 +207,7 @@ func learnReach(h hostEntry, r wire.Reach, away bool) hostEntry {
 	if err != nil || len(h.Via) > 0 {
 		return h
 	}
-	if at, err := ident.ParseAddress(r.Relay); err == nil && at.Addr != "" {
+	if at, err := ident.ParseAddress(r.Relay); err == nil && elsewhere(at.Addr) {
 		h.Relay = at.String()
 	} else if r.Relay == "" && a.Addr != "" {
 		h.Relay = ""
@@ -224,6 +224,17 @@ func learnReach(h hostEntry, r wire.Reach, away bool) hostEntry {
 		h.Addr = a.String()
 	}
 	return h
+}
+
+// elsewhere reports whether a relay may be at an address that a host named. No
+// host may make this machine talk to itself.
+func elsewhere(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err != nil && host != "localhost" || err == nil && oneMachine(ip)
 }
 
 // oneMachine reports whether an address can belong to another machine and means

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -153,7 +154,7 @@ func TestStrangersLeaveRoom(t *testing.T) {
 	var last error
 	for range 3 {
 		_, l := rawEnd(t, at, newID(t), false)
-		for range 14 {
+		for range 11 {
 			n++
 			if _, last = open(t, l.conn, host.Pub, n); last != nil {
 				break
@@ -320,20 +321,275 @@ func TestForgedHellos(t *testing.T) {
 		go tr.DialEarly(ctx, to, clientTLS(id, at.Key, nil), quicConfig(false))
 		time.Sleep(6 * time.Millisecond) // below what makes the relay careful with everyone
 	}
-	r.mu.RLock()
-	n := r.open
-	r.mu.RUnlock()
-	if n > maxHasty+2 { // two may have been on their way at once
+	if n, _ := r.hands.Count(to); n < 5 || n > 20 { // 16, and some may have been on their way at once
 		t.Errorf("60 forged hellos made %d connections", n)
 	}
 	if _, err := Online(ctx, at, newID(t)); err != nil {
 		t.Error("the real machine at that address:", err)
 	}
 	waitFor(t, "the relay to forget them", func() bool {
-		r.mu.RLock()
-		defer r.mu.RUnlock()
-		return r.open == 0 && len(r.hasty) == 0 && len(r.conns) == 0
+		a, _ := r.hands.Count(to)
+		b, _ := r.conns.Count(to)
+		return a+b == 0
 	})
+}
+
+// firstOnly lets the first packet of each connection out, and the one after a
+// Retry. It hears everything.
+type firstOnly struct {
+	net.PacketConn
+	mu   sync.Mutex
+	left map[string]int // by the connection ID that the client chose
+}
+
+func ids(b []byte) (to, from string) {
+	if len(b) < 7 || b[0]&0x80 == 0 || len(b) < 7+int(b[5]) {
+		return
+	}
+	b = b[5:]
+	n := 1 + int(b[0])
+	m := n + 1 + int(b[n])
+	if len(b) < m {
+		return
+	}
+	return string(b[1:n]), string(b[n+1 : m])
+}
+
+func (f *firstOnly) WriteTo(b []byte, a net.Addr) (int, error) {
+	_, me := ids(b)
+	f.mu.Lock()
+	n, ok := f.left[me]
+	if !ok {
+		n = 1
+	}
+	f.left[me] = n - 1
+	f.mu.Unlock()
+	if me == "" || n <= 0 {
+		return len(b), nil
+	}
+	return f.PacketConn.WriteTo(b, a)
+}
+
+func (f *firstOnly) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, a, err := f.PacketConn.ReadFrom(b)
+	if n > 0 && b[0]&0xf0 == 0xf0 { // Retry
+		me, _ := ids(b[:n])
+		f.mu.Lock()
+		f.left[me] = 1
+		f.mu.Unlock()
+	}
+	return n, a, err
+}
+
+// Somebody who really is at an address, but never finishes a hello, gets only so
+// many of them.
+func TestHalfHellos(t *testing.T) {
+	t.Parallel()
+	r, at := startRelay(t, Config{}, true)
+	to := net.UDPAddrFromAddrPort(netip.MustParseAddrPort(at.Addr))
+	pc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	id := newID(t)
+	tr := &quic.Transport{Conn: &firstOnly{PacketConn: pc, left: map[string]int{}}, ConnectionIDLength: 8}
+	ctx, cancel := context.WithCancel(ctxT(t))
+	defer cancel()
+	most := 0
+	for range 400 {
+		go tr.DialEarly(ctx, to, clientTLS(id, at.Key, nil), quicConfig(false))
+		time.Sleep(3 * time.Millisecond)
+		n, _ := r.hands.Count(to)
+		most = max(most, n)
+	}
+	if most != 64 {
+		t.Errorf("400 half hellos made %d connections", most)
+	}
+	waitFor(t, "the relay to forget them", func() bool { n, _ := r.hands.Count(to); return n == 0 })
+	if _, err := Online(ctx, at, newID(t)); err != nil {
+		t.Error("afterwards:", err)
+	}
+}
+
+// One channel is for one connection.
+func TestOneConnectionPerChannel(t *testing.T) {
+	t.Parallel()
+	_, at := startRelay(t, Config{}, true)
+	id := newID(t)
+	var now, most atomic.Int64
+	h := &Host{Relay: at, ID: id, Logf: t.Logf}
+	h.Serve = func(c link.Conn) {
+		if n := now.Add(1); n > most.Load() {
+			most.Store(n)
+		}
+		<-c.Context().Done()
+		now.Add(-1)
+	}
+	hctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); h.Run(hctx) }()
+	t.Cleanup(func() { stop(); <-done })
+	waitFor(t, "the host", h.up.Load)
+
+	s, l := rawEnd(t, at, newID(t), false)
+	s.leg.Store(l)
+	if _, err := open(t, l.conn, id.Pub, 9); err != nil {
+		t.Fatal(err)
+	}
+	tr := &quic.Transport{Conn: s, ConnectionIDLength: 8}
+	e, me := s.end(9, true), newID(t)
+	ctx, cancel := context.WithTimeout(ctxT(t), 3*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	var ok atomic.Int64
+	for range 100 {
+		wg.Go(func() {
+			c, err := tr.DialEarly(ctx, e.addr, ident.ClientTLS(me, id.Pub, nil), link.QUICConfig(false))
+			if err != nil {
+				return
+			}
+			select {
+			case <-c.HandshakeComplete():
+				ok.Add(1)
+			case <-c.Context().Done():
+			}
+		})
+	}
+	wg.Wait()
+	if ok.Load() != 1 || most.Load() != 1 {
+		t.Errorf("%d connections, %d at once", ok.Load(), most.Load())
+	}
+}
+
+// Forged early data takes few of the places that the real machine at that
+// address may have at a host.
+func TestForgedPlaces(t *testing.T) {
+	t.Parallel()
+	r, at := startRelay(t, Config{}, true)
+	host, _ := startHost(t, at, true)
+	ctx := ctxT(t)
+	cache, id := &tickets{}, newID(t)
+	s, err := newSocket(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	l, err := reach(ctx, s, &quic.Transport{Conn: s}, at, clientTLS(id, at.Key, cache))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a ticket", func() bool { _, ok := cache.Get(""); return ok })
+	l.conn.CloseWithError(0, "")
+	for n := range uint64(3) {
+		forger, _ := newBlind(t)
+		c, err := (&quic.Transport{Conn: forger}).DialEarly(ctx, net.UDPAddrFromAddrPort(netip.MustParseAddrPort(at.Addr)), clientTLS(id, at.Key, cache), quicConfig(false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for m := range uint64(11) {
+			if _, err := send(ctx, link.QUIC(c, nil), "relay.connect", channelMsg{Key: host.Pub, Channel: channelName(100*n + m + 1)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	count := func() int { r.mu.RLock(); defer r.mu.RUnlock(); return len(r.channels) }
+	waitFor(t, "the forged channels", func() bool { return count() >= 3 })
+	time.Sleep(200 * time.Millisecond)
+	if n := count(); n != 3 {
+		t.Errorf("3 forged connections hold %d channels", n)
+	}
+	c, err := Dial(ctx, at, host.Pub, ident.ClientTLS(newID(t), host.Pub, nil), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := echo(ctx, c, 10); err != nil {
+		t.Error(err)
+	}
+}
+
+// slip can hand QUIC a packet from elsewhere, and remembers the connection ID
+// that the relay chose.
+type slip struct {
+	net.PacketConn
+	mu  sync.Mutex
+	cid []byte
+	in  chan []byte
+	as  net.Addr
+}
+
+func (p *slip) WriteTo(b []byte, a net.Addr) (int, error) {
+	if b[0]&0x80 == 0 {
+		p.mu.Lock()
+		p.cid = append([]byte(nil), b[1:5]...)
+		p.mu.Unlock()
+	}
+	return p.PacketConn.WriteTo(b, a)
+}
+
+func (p *slip) ReadFrom(b []byte) (int, net.Addr, error) {
+	for {
+		select {
+		case x := <-p.in:
+			return copy(b, x), p.as, nil
+		default:
+		}
+		p.PacketConn.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+		n, a, err := p.PacketConn.ReadFrom(b)
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			continue
+		}
+		return n, a, err
+	}
+}
+
+// What one port of a relay says about a connection that it does not know must
+// not end that connection on another port.
+func TestRelayPortsHaveTheirOwnResets(t *testing.T) {
+	t.Parallel()
+	r, at := startRelay(t, Config{}, true)
+	other, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); r.Serve(ctx, other, nil) }()
+	t.Cleanup(func() { cancel(); <-done; other.Close() })
+	local := func() *net.UDPConn {
+		pc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { pc.Close() })
+		return pc
+	}
+	to := net.UDPAddrFromAddrPort(netip.MustParseAddrPort(at.Addr))
+	p := &slip{PacketConn: local(), in: make(chan []byte, 1), as: to}
+	c, err := (&quic.Transport{Conn: p}).Dial(ctxT(t), to, clientTLS(newID(t), at.Key, nil), quicConfig(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset := func(port net.Addr) []byte {
+		waitFor(t, "a short packet", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.cid != nil })
+		p.mu.Lock()
+		ask := append(append([]byte{0x40}, p.cid...), make([]byte, 100)...)
+		p.mu.Unlock()
+		pc, b := local(), make([]byte, 2000)
+		pc.WriteTo(ask, port)
+		pc.SetReadDeadline(time.Now().Add(5 * time.Second))
+		n, _, err := pc.ReadFrom(b)
+		if err != nil {
+			t.Fatal("no reset:", err)
+		}
+		return b[:n]
+	}
+	p.in <- reset(other.LocalAddr())
+	select {
+	case <-c.Context().Done():
+		t.Error("the other port ended the connection:", context.Cause(c.Context()))
+	case <-time.After(300 * time.Millisecond):
+	}
 }
 
 // Packets for made-up channels must not push out those of real clients.
@@ -351,13 +607,15 @@ func TestMadeUpChannels(t *testing.T) {
 
 func TestNeighboursCountTogether(t *testing.T) {
 	r := New(newID(t), Config{})
-	at := func(s string) netip.Prefix { return prefix(net.UDPAddrFromAddrPort(netip.MustParseAddrPort(s))) }
+	at := func(s string) netip.Prefix {
+		return link.Network(net.UDPAddrFromAddrPort(netip.MustParseAddrPort(s)))
+	}
 	a, b, other := at("[2001:db8:1:2::3]:4"), at("[2001:db8:1:3::3]:4"), at("[2001:db8:2:2::3]:4")
-	if a == b || around(a) != around(b) || around(a) == around(other) {
+	if a == b || link.Around(a) != link.Around(b) || link.Around(a) == link.Around(other) {
 		t.Fatal(a, b, other)
 	}
-	for range wide * 300 { // from ever new networks of one customer
-		r.askedOf(around(a), wide).take(1)
+	for range link.Wide * 300 { // from ever new networks of one customer
+		r.askedOf(link.Around(a), link.Wide).take(1)
 	}
 	if r.may(b, 1) || !r.may(other, 1) || !r.may(at("192.0.2.1:4"), 1) {
 		t.Error("the wrong ones have to wait")

@@ -9,7 +9,7 @@ import (
 const (
 	lineBurst = 20 * time.Millisecond  // of traffic that goes through at once after a pause
 	lineWait  = 250 * time.Millisecond // longest turn; what would wait longer is dropped
-	maxWaits  = 256 << 20              // bytes that wait in the whole relay
+	maxWaits  = 128 << 20              // bytes that wait in the whole relay
 )
 
 // line lets the packets in one direction through at a steady rate. What arrives

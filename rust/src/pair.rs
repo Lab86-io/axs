@@ -153,7 +153,17 @@ mod tests {
     fn codes() {
         assert_eq!(parse(" abcd-2345").unwrap(), "ABCD2345");
         assert_eq!(parse("abcd-2345-r4fw").unwrap(), "ABCD2345"); // the end is for a relay
-        for bad in ["", "ABCD-234", "ABCD-23456", "ABCD-2345-R4", "ABCD-2345-R4444", "ABCD-2340", "ABCD_2345", "ABCD-234I", "ÀBCD-2345"] {
+        for bad in [
+            "",
+            "ABCD-234",
+            "ABCD-23456",
+            "ABCD-2345-R4",
+            "ABCD-2345-R4444",
+            "ABCD-2340",
+            "ABCD_2345",
+            "ABCD-234I",
+            "ÀBCD-2345",
+        ] {
             assert!(parse(bad).is_none(), "{bad}");
         }
     }

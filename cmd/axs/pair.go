@@ -125,34 +125,25 @@ func showCode(ctx context.Context, e server.AuthEntry, yes bool, through ident.A
 	code := ident.NewCode()
 	secret, _ := ident.ParseCode(code)
 	before := server.RelayBefore(stateDir())
-	if p := server.ReadPairing(stateDir()); p != nil && p.By == "" && p.Before != "" {
-		before = p.Before // this code replaces one that is still open
+	if p := server.LastPairing(stateDir()); p != nil && p.By == "" && p.Before != "" {
+		before = p.Before // this code replaces one that was not closed
 	}
-	undo := func() {
-		os.Remove(server.PairPath(stateDir()))
-		server.ResetRelay(stateDir(), before)
+	undo := func() { server.ClosePairing(stateDir()) }
+	p := server.Pairing{Code: secret, Expires: time.Now().Add(server.PairFor).Unix(), Entry: e, Before: before}
+	if err := p.Write(stateDir()); err != nil {
+		die(err)
 	}
 	if through.Key == "" {
 		server.ResetRelay(stateDir(), before)
-	} else {
-		plate, err := meetAt(ctx, through)
-		if err != nil || ctx.Err() != nil {
-			undo()
-		}
-		if ctx.Err() != nil {
-			os.Exit(130)
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "axs: this code only works on your own networks: %v\n\n", err)
-			through = ident.Address{}
-		} else {
-			code += "-" + plate
-		}
-	}
-	p := server.Pairing{Code: secret, Expires: time.Now().Add(server.PairFor).Unix(), Entry: e, Before: before}
-	if err := p.Write(stateDir()); err != nil {
+	} else if plate, err := meetAt(ctx, through); err == nil {
+		code += "-" + plate
+	} else if ctx.Err() != nil {
 		undo()
-		die(err)
+		os.Exit(130)
+	} else {
+		server.ResetRelay(stateDir(), before)
+		fmt.Fprintf(os.Stderr, "axs: this code only works on your own networks: %v\n\n", err)
+		through = ident.Address{}
 	}
 	line := "axs pair " + code
 	if usual, _ := usualRelay(); through.Key != "" && through != usual {

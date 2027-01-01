@@ -21,8 +21,9 @@ type Host struct {
 	Serve func(link.Conn)
 	Logf  func(string, ...any)
 
-	s  *Socket
-	up atomic.Bool
+	s     *Socket
+	up    atomic.Bool
+	meets chan struct{} // a few at once
 }
 
 const firstWait = 300 * time.Millisecond
@@ -34,8 +35,8 @@ func (h *Host) Run(ctx context.Context) error {
 		return err
 	}
 	defer s.Close()
-	h.s = s
-	tr := &quic.Transport{Conn: s, StatelessResetKey: h.Reset}
+	h.s, h.meets = s, make(chan struct{}, 8)
+	tr := &quic.Transport{Conn: s, StatelessResetKey: h.Reset, ConnContext: s.onePerChannel}
 	defer tr.Close()
 	ln, err := tr.ListenEarly(ident.ServerTLS(h.ID), link.QUICConfig(true))
 	if err != nil {
@@ -155,6 +156,12 @@ func (h *Host) Meet(ctx context.Context, client net.Addr) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	select {
+	case h.meets <- struct{}{}:
+		defer func() { <-h.meets }()
+	case <-ctx.Done():
+		return
+	}
 	if st, err := send(ctx, l.conn, "relay.meet", channelMsg{Channel: channelName(ch)}); err == nil {
 		event(st, nil)
 		st.Close()

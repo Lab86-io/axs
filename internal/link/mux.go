@@ -28,6 +28,8 @@ const (
 	window    = 1 << 20
 	maxRecord = 16 << 10 // small, so streams interleave fairly
 	maxOpen   = 512
+
+	strangerBytes = 128 << 10
 )
 
 var errClosed = errors.New("connection closed")
@@ -51,12 +53,25 @@ type muxConn struct {
 	rtt     atomic.Int64
 	sent    atomic.Uint64
 	recv    atomic.Uint64
+
+	most   int         // streams at once
+	keep   int64       // a stranger's unread bytes; then the read loop waits
+	free   atomic.Bool // no stranger
+	unread atomic.Int64
+	stirs  chan struct{} // one slot: something changed for a read loop that waits
 }
 
-// Mux runs the multiplexer over a connection whose TLS handshake is complete.
-func Mux(nc net.Conn, client bool) Conn {
-	c := &muxConn{nc: nc, client: client, streams: map[uint32]*muxStream{},
-		accept: make(chan *muxStream, maxOpen), grams: make(chan []byte, 64), pongs: make(chan []byte, 1)}
+// Mux runs the multiplexer over a connection whose TLS handshake is complete. A
+// server keeps little for a client until it calls Admit.
+func Mux(nc net.Conn, client bool) Conn { return mux(nc, client, 2*maxOpen, strangerBytes) }
+
+// SmallMux is Mux for a server whose clients all stay strangers.
+func SmallMux(nc net.Conn, streams int, bytes int64) Conn { return mux(nc, false, streams, bytes) }
+
+func mux(nc net.Conn, client bool, most int, keep int64) Conn {
+	c := &muxConn{nc: nc, client: client, most: most, keep: keep, streams: map[uint32]*muxStream{},
+		accept: make(chan *muxStream, maxOpen), grams: make(chan []byte, 64), pongs: make(chan []byte, 1), stirs: make(chan struct{}, 1)}
+	c.free.Store(client)
 	c.ctx, c.cancel = context.WithCancelCause(context.Background())
 	if client {
 		c.next = 1
@@ -119,9 +134,24 @@ func (c *muxConn) pingLoop() {
 	}
 }
 
+// stir wakes the read loop if it waits.
+func (c *muxConn) stir() {
+	select {
+	case c.stirs <- struct{}{}:
+	default:
+	}
+}
+
 func (c *muxConn) readLoop() {
 	var h [9]byte
 	for {
+		for !c.free.Load() && c.unread.Load() > c.keep {
+			select {
+			case <-c.stirs:
+			case <-c.ctx.Done():
+				return
+			}
+		}
 		c.nc.SetReadDeadline(time.Now().Add(30 * time.Second))
 		if _, err := io.ReadFull(c.nc, h[:]); err != nil {
 			c.fail(noEOF(err))
@@ -182,7 +212,7 @@ func (c *muxConn) handle(typ byte, id uint32, p []byte) error {
 			c.mu.Unlock()
 			return errors.New("bad stream id")
 		}
-		if len(c.streams) >= 2*maxOpen {
+		if len(c.streams) >= c.most {
 			c.mu.Unlock()
 			return errors.New("too many streams")
 		}
@@ -212,6 +242,7 @@ func (c *muxConn) handle(typ byte, id uint32, p []byte) error {
 		}
 		if !s.stopped {
 			s.buf = append(s.buf, p...)
+			c.unread.Add(int64(len(p)))
 		}
 	case mFin:
 		s.fin = true
@@ -337,6 +368,12 @@ func (s *muxStream) reapLocked() {
 	}
 }
 
+// took notes that n bytes left the buffer.
+func (s *muxStream) took(n int) {
+	s.c.unread.Add(-int64(n))
+	s.c.stir()
+}
+
 func (s *muxStream) Read(p []byte) (int, error) {
 	s.mu.Lock()
 	for {
@@ -350,6 +387,7 @@ func (s *muxStream) Read(p []byte) (int, error) {
 			if len(s.buf) == 0 {
 				s.buf = nil
 			}
+			s.took(n)
 			s.consumed += n
 			give := 0
 			if s.consumed >= window/2 && !s.fin {
@@ -435,6 +473,7 @@ func (s *muxStream) CancelRead() {
 		s.mu.Unlock()
 		return
 	}
+	s.took(len(s.buf))
 	s.stopped, s.buf = true, nil
 	dead := s.connErr != nil || s.fin || s.reset
 	s.cond.Broadcast()

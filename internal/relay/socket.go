@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/quic"
 )
 
 // Packets that are not QUIC share the port with it. QUIC never starts a packet
@@ -108,6 +110,7 @@ type end struct {
 	addr  *net.UDPAddr // what QUIC calls it
 	used  atomic.Int64 // unix nanoseconds
 	known atomic.Bool  // may use this host
+	taken atomic.Bool  // a connection with this host is open
 	lost  func()       // called when no way is left
 
 	mu     sync.Mutex
@@ -300,6 +303,21 @@ func (s *Socket) end(ch uint64, create bool) *end {
 	e.used.Store(time.Now().UnixNano())
 	s.ends[ch] = e
 	return e
+}
+
+// onePerChannel refuses what no honest client does. Otherwise a single channel
+// could fill a host's memory with connections.
+func (s *Socket) onePerChannel(ctx context.Context, c *quic.ClientInfo) (context.Context, error) {
+	ch, ok := channelOf(c.RemoteAddr)
+	if !ok {
+		return nil, errors.New("not through a channel")
+	}
+	e := s.end(ch, false)
+	if e == nil || !e.taken.CompareAndSwap(false, true) {
+		return nil, errors.New("the channel has a connection")
+	}
+	context.AfterFunc(ctx, func() { e.taken.Store(false) })
+	return ctx, nil
 }
 
 // oust forgets the stranger who has been silent for longest. It needs s.mu.
