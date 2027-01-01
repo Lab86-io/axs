@@ -55,6 +55,7 @@ After the TLS handshake, both sides send records: a 1-byte type, a 4-byte big-en
 - Numbers grow and are never used again. Records for a stream that was not opened, or is over, are ignored, because they may cross with its end.
 - Each stream starts with a window of 1 MiB. A peer that sends more than it was allowed has broken the connection.
 - A receiver must bound the work that pings cause. It may answer only the newest one.
+- A server may stop reading from a client that it has not let in yet while much of what the client sent is still unread. It goes on once it has let the client in or has read more.
 
 The same records work over any byte pipe, such as `ssh HOST axs pipe`. TLS still runs end to end inside the pipe.
 
@@ -400,7 +401,7 @@ The code is weak, so the design leaves no time to guess it. The salt depends on 
 - Session tickets on the client allow connecting without the private key for up to 7 days, so they need the same protection as the key. Removing the key on the server still stops them.
 - A request refused with `retry: same_id` was not recorded. If its packets were captured, a replay within 5 minutes could still run it once.
 - The server should log each request before acting on it, and limit how much strangers can make it log. Arguments are logged as sent, so secrets belong in stdin or files.
-- A server should limit unfinished handshakes, jobs, viewers and tunnels, in total and per key or address.
+- A server should limit unfinished handshakes, clients that it has not let in yet, jobs, viewers and tunnels, in total and per key or address. With QUIC, a handshake already costs memory after its first packet, and that packet may come from a forged address.
 - `if_match` protects against other AXS clients. A local program can still write between the check and the rename.
 
 ### 12.2 For clients
@@ -422,7 +423,8 @@ A relay (section 14) is not trusted with anything but delivery. It learns which 
 - A client that has not finished the handshake with the relay may have forged its address. Until then, the relay must send it at most three times as many bytes from a channel as it received there.
 - It should limit machines, connections and requests per address, and the rate of each channel. IPv6 addresses should be counted by /64 and again by /48, because one customer may have that many.
 - Anyone can open channels to a host whose key they know. The relay should keep places for other clients, and should not count the clients that the host accepted against the strangers.
-- A host that also answers on a port of its own must use another stateless reset key for its connections through the relay. Otherwise one port can be made to write resets for the other.
+- A host that also answers on a port of its own must use another stateless reset key for its connections through the relay. Otherwise one port can be made to write resets for the other. The same is true for a relay with several ports.
+- A host should accept only one connection on each channel, since the relay limits channels and not connections.
 
 ## 13. Not in this version
 
@@ -447,7 +449,8 @@ The ALPN name is `axs-relay/0`. QUIC and TCP work as in section 2, and requests 
 
 - A host proves with its TLS certificate that it has the key that it registers. A second registration of the same key replaces the first.
 - A client should use a new key for every connection to a relay.
-- The client chooses the channel number at random. It may send packets right behind the request, without waiting for the answer, and both may be early data. The relay should keep packets for an unknown channel for up to a second.
+- Messages are at most 4 KiB. A relay may limit how many requests run at once on a connection, to no fewer than 12.
+- The client chooses the channel number at random. It may send packets right behind the request, without waiting for the answer, and both may be early data. A relay may leave all but the first request waiting until the handshake is complete. The relay should keep packets for an unknown channel for up to a second.
 - Errors are `offline` if the host is not registered, and `starting` if the relay was only just started, so that the host may not have noticed yet. A client should try again after `starting`. `too_many` means that a limit was reached, and is worth another try a little later.
 - When a channel closes, the relay sends the host an `end` event with `{"channel": "…"}`. The host can then forget the client, unless the two have found a direct way.
 - A host may refuse a key at the relay that it accepts on its own network, for instance because a tailnet let it in. A client that knows an address of the host should try that before it reports `unauthorized` or `join`.

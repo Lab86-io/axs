@@ -40,15 +40,39 @@ func PairPath(state string) string { return filepath.Join(state, "pairing.json")
 
 // ReadPairing returns the code that was opened last, or nil once it expired.
 func ReadPairing(state string) *Pairing {
+	if p := LastPairing(state); p != nil && time.Now().Unix() < p.Expires {
+		return p
+	}
+	return nil
+}
+
+// LastPairing returns it even then.
+func LastPairing(state string) *Pairing {
 	b, err := os.ReadFile(PairPath(state))
 	if err != nil {
 		return nil
 	}
 	var p Pairing
-	if ident.StrictJSON(b, &p) != nil || p.Code == "" || time.Now().Unix() >= p.Expires {
+	if ident.StrictJSON(b, &p) != nil || p.Code == "" {
 		return nil
 	}
 	return &p
+}
+
+// ClosePairing takes back a code that nobody used, and the relay that was turned
+// on for it.
+func ClosePairing(state string) {
+	if p := LastPairing(state); p != nil && p.By == "" && p.Before != "" {
+		ResetRelay(state, p.Before)
+	}
+	os.Remove(PairPath(state))
+}
+
+// cleanUp does that when axs pair should have and did not, because it was killed.
+func cleanUp(state string) {
+	if p := LastPairing(state); p != nil && time.Now().Unix() > p.Expires+1 {
+		ClosePairing(state)
+	}
 }
 
 func (p *Pairing) Write(state string) error {

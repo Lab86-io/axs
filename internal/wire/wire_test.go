@@ -1,6 +1,10 @@
 package wire
 
-import "testing"
+import (
+	"bytes"
+	"io"
+	"testing"
+)
 
 func TestClean(t *testing.T) {
 	for in, want := range map[string]string{
@@ -26,5 +30,46 @@ func TestAllowsAddr(t *testing.T) {
 		if c.AllowsAddr(a) != want {
 			t.Errorf("%s: want %v", a, want)
 		}
+	}
+}
+
+// trickle gives a frame's start, and waits with the rest.
+type trickle struct {
+	b    []byte
+	most int // the largest buffer that it was asked to fill
+}
+
+func (r *trickle) Read(p []byte) (int, error) {
+	r.most = max(r.most, len(p))
+	if len(r.b) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.b)
+	r.b = r.b[n:]
+	return n, nil
+}
+
+func TestReadFrame(t *testing.T) {
+	for _, n := range []int{0, 1, 4095, 4096, 4097, 70000} {
+		want := make([]byte, n)
+		for i := range want {
+			want[i] = byte(i * 7)
+		}
+		b := append([]byte{FRequest, 0, byte(n >> 16), byte(n >> 8), byte(n)}, want...)
+		typ, got, err := ReadFrame(bytes.NewReader(append(b, 9, 9)), MaxFrame)
+		if err != nil || typ != FRequest || !bytes.Equal(got, want) {
+			t.Errorf("%d: %v, %d bytes", n, err, len(got))
+		}
+		if _, _, err := ReadFrame(bytes.NewReader(b[:len(b)-1]), MaxFrame); n > 0 && err != io.ErrUnexpectedEOF {
+			t.Errorf("%d, cut: %v", n, err)
+		}
+	}
+	// A large frame gets no room before it arrives.
+	r := &trickle{b: []byte{FRequest, 0, 1, 0, 0, 1, 2, 3}}
+	if _, _, err := ReadFrame(r, MaxFrame); err != io.ErrUnexpectedEOF || r.most > 4096 {
+		t.Error(err, r.most)
+	}
+	if _, _, err := ReadFrame(bytes.NewReader([]byte{FRequest, 0, 0, 1, 1}), 256); err == nil {
+		t.Error("read a frame over the limit")
 	}
 }

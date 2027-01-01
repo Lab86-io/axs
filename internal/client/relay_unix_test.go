@@ -15,8 +15,7 @@ import (
 // relay must not end those either.
 func TestStreamsRefusedAtTheRelay(t *testing.T) {
 	t.Parallel()
-	h := startHost(t, rule("tailnet"))
-	h.srv.Devices = device(tailnet.Device{Name: "laptop", Mine: true})
+	h := startOn(t, device(tailnet.Device{Name: "laptop", Mine: true}), rule("tailnet"))
 	at, _ := startRelay(t)
 	h.through(at)
 	id := newID(t)

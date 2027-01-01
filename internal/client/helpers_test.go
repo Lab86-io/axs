@@ -19,6 +19,7 @@ import (
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/screen"
 	"github.com/Lab86-io/axs/internal/server"
+	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -29,7 +30,11 @@ type host struct {
 	key   string
 	stop  func()
 	srv   *server.Server
+
+	devices devices
 }
+
+type devices func(context.Context) (*tailnet.Net, error)
 
 func newID(t *testing.T) *ident.Identity {
 	t.Helper()
@@ -41,8 +46,11 @@ func newID(t *testing.T) *ident.Identity {
 	return id
 }
 
-func startHost(t *testing.T, keys ...server.AuthEntry) *host {
-	h := &host{t: t, state: t.TempDir(), addr: "127.0.0.1:0"}
+func startHost(t *testing.T, keys ...server.AuthEntry) *host { return startOn(t, nil, keys...) }
+
+// startOn starts a host that sees these devices on its tailnet.
+func startOn(t *testing.T, devices devices, keys ...server.AuthEntry) *host {
+	h := &host{t: t, state: t.TempDir(), addr: "127.0.0.1:0", devices: devices}
 	h.authorize(keys...)
 	h.start()
 	t.Cleanup(func() { h.stop() })
@@ -62,6 +70,9 @@ func (h *host) start() {
 		h.t.Fatal(err)
 	}
 	s.Recheck = 300 * time.Millisecond
+	if h.devices != nil {
+		s.Devices = h.devices
+	}
 	h.srv = s
 	var pc net.PacketConn
 	var tl net.Listener

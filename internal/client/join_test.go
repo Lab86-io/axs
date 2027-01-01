@@ -15,7 +15,7 @@ import (
 )
 
 // device makes this machine look like one on the owner's tailnet.
-func device(d tailnet.Device) func(context.Context) (*tailnet.Net, error) {
+func device(d tailnet.Device) devices {
 	d.Addrs = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
 	return func(context.Context) (*tailnet.Net, error) {
 		n := &tailnet.Net{Self: tailnet.Device{Name: "host", Self: true, Addrs: []netip.Addr{netip.MustParseAddr("100.70.0.1")}}}
@@ -38,8 +38,7 @@ func info(t *testing.T, c *Client) error {
 
 func TestJoin(t *testing.T) {
 	t.Parallel()
-	h := startHost(t, rule("tailnet"))
-	h.srv.Devices = device(tailnet.Device{Name: "laptop", Mine: true})
+	h := startOn(t, device(tailnet.Device{Name: "laptop", Mine: true}), rule("tailnet"))
 	id := newID(t)
 	c := h.client(id, "")
 	c.NoJoin = true
@@ -113,25 +112,23 @@ func TestWhoMayNotJoin(t *testing.T) {
 		"this machine itself":   {Name: "laptop", Mine: true, Self: true},
 		"another name":          {Name: "phone", Mine: true},
 	} {
-		h := startHost(t, rule("tailnet:laptop"))
-		if name != "another name" {
-			h = startHost(t, rule("tailnet"))
+		r := rule("tailnet")
+		if name == "another name" {
+			r = rule("tailnet:laptop")
 		}
-		h.srv.Devices = device(d)
+		h := startOn(t, device(d), r)
 		c := h.client(newID(t), "")
 		wantCode(t, info(t, c), "unauthorized")
 		wantCode(t, c.Join(ctxT(t)), "unauthorized")
 	}
-	h := startHost(t) // no rule
-	h.srv.Devices = device(tailnet.Device{Name: "laptop", Mine: true})
+	h := startOn(t, device(tailnet.Device{Name: "laptop", Mine: true})) // no rule
 	wantCode(t, h.client(newID(t), "").Join(ctxT(t)), "unauthorized")
 }
 
 // A container on a device shares its address but cannot be called back there.
 func TestJoinFromBehindADevice(t *testing.T) {
 	t.Parallel()
-	h := startHost(t, rule("tailnet"))
-	h.srv.Devices = device(tailnet.Device{Name: "laptop", Mine: true})
+	h := startOn(t, device(tailnet.Device{Name: "laptop", Mine: true}), rule("tailnet"))
 	c := h.client(newID(t), "")
 	c.NoJoin = true
 	ask := func(port int) error {

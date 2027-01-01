@@ -38,14 +38,13 @@ const (
 
 	PlateFor = 10 * time.Minute
 
-	// A connection costs about 90 KB, so these fit into the gigabyte that the
-	// relay may use, with what waits in it (maxWaits).
-	maxConns   = 6000
-	maxHosts   = 4000
-	maxConnsIP = 256 // from one address
+	// A host that waits costs about 150 KB, and the worst that a connection can do
+	// costs about 250 KB. With what waits in the relay (maxWaits), that fits into
+	// the gigabyte that it may use.
+	maxConns   = 3000
+	maxHosts   = 2000
+	maxConnsIP = 128 // from one address
 	maxHostsIP = 64
-	wide       = 4  // times as much for 65536 neighbouring IPv6 networks
-	maxHasty   = 16 // handshakes that one address may leave open before it has to prove itself
 
 	maxChannels    = 256 // for one host, of clients that it lets in
 	maxStrangers   = 128 // for one host, of clients that it has not let in yet
@@ -56,6 +55,7 @@ const (
 	maxEarlyEach = 16
 	earlyFor     = time.Second
 	maxMessage   = 4 << 10
+	maxAsks      = 12               // requests at once on one connection
 	helloLimit   = 10 * time.Second // for a connection that asks for nothing
 )
 
@@ -76,18 +76,15 @@ type Relay struct {
 	tidying atomic.Bool
 	waits   atomic.Int64
 	total   bucket
-	gate    *link.Gate
+	hands   *link.Gate // handshakes in progress
+	conns   *link.Gate // connections
 
 	mu       sync.RWMutex
 	homes    map[string]*home    // by host key
 	channels map[uint64]*channel // both ends know the number
 	plates   map[string]plate
 	early    map[uint64]*early
-	open     int
-	conns    map[netip.Prefix]int
-	hasty    map[netip.Prefix]int
 	asked    map[netip.Prefix]*bucket
-	guesses  bucket // plates that nobody has
 
 	passed, dropped, opened, directs atomic.Int64
 }
@@ -169,9 +166,9 @@ func New(id *ident.Identity, c Config) *Relay {
 	if c.Logf == nil {
 		c.Logf = func(string, ...any) {}
 	}
-	return &Relay{conf: c, id: id, began: time.Now(), total: bucket{rate: c.Total}, gate: link.NewGate(), homes: map[string]*home{}, channels: map[uint64]*channel{},
-		plates: map[string]plate{}, early: map[uint64]*early{}, conns: map[netip.Prefix]int{}, hasty: map[netip.Prefix]int{},
-		asked: map[netip.Prefix]*bucket{}, guesses: bucket{rate: 50, burst: 1000}}
+	return &Relay{conf: c, id: id, began: time.Now(), total: bucket{rate: c.Total},
+		hands: link.NewGate(maxConns, 64), conns: link.NewGate(maxConns, maxConnsIP), homes: map[string]*home{}, channels: map[uint64]*channel{},
+		plates: map[string]plate{}, early: map[uint64]*early{}, asked: map[netip.Prefix]*bucket{}}
 }
 
 // TLS returns the settings for a server with this ALPN and a client key.
@@ -184,7 +181,7 @@ func serverTLS(id *ident.Identity) *tls.Config {
 func quicConfig(server bool) *quic.Config {
 	c := link.QUICConfig(server)
 	c.MaxIdleTimeout = 30 * time.Second
-	c.MaxIncomingStreams = 16
+	c.MaxIncomingStreams = maxAsks
 	if !server {
 		c.MaxIncomingStreams = -1
 	}
@@ -256,15 +253,12 @@ func (r *Relay) Serve(ctx context.Context, pc *net.UDPConn, tl net.Listener) err
 }
 
 func (r *Relay) serveQUIC(ctx context.Context, pc *net.UDPConn) error {
-	reset := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-relay-reset-v0\x00"), r.id.Priv.Seed()...)))
-	var sec, n atomic.Int64
+	// Each port has a key of its own. With one key for two of them, anybody could
+	// have one port write a reset for a connection on the other.
+	reset := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-relay-reset-v0\x00"+pc.LocalAddr().String()+"\x00"), r.id.Priv.Seed()...)))
 	port := &wirePort{pc, r}
-	tr := &quic.Transport{Conn: port, StatelessResetKey: &reset, VerifySourceAddress: func(a net.Addr) bool {
-		if now := time.Now().Unix(); sec.Swap(now) != now {
-			n.Store(0)
-		}
-		return n.Add(1) > 200 || r.crowded(a)
-	}}
+	tr := &quic.Transport{Conn: port, StatelessResetKey: &reset}
+	r.hands.Guard(tr, func() bool { all, _ := r.conns.Count(pc.LocalAddr()); return all > maxConns/2 })
 	defer tr.Close()
 	var open sync.WaitGroup
 	defer open.Wait() // everyone hears that we leave, and can look for us again
@@ -302,8 +296,8 @@ func (r *Relay) serveTCP(ctx context.Context, tl net.Listener) error {
 			}
 			return err
 		}
-		ip, _, _ := net.SplitHostPort(nc.RemoteAddr().String())
-		if !r.gate.Enter(ip) {
+		leave := r.hands.Enter(nc.RemoteAddr())
+		if leave == nil {
 			nc.Close()
 			continue
 		}
@@ -312,12 +306,12 @@ func (r *Relay) serveTCP(ctx context.Context, tl net.Listener) error {
 			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			err := tc.HandshakeContext(hctx)
 			cancel()
-			r.gate.Leave(ip)
+			leave()
 			if err != nil {
 				nc.Close()
 				return
 			}
-			s := &station{r: r, conn: link.Mux(tc, false), queue: make(chan []byte, 1024)}
+			s := &station{r: r, conn: link.SmallMux(tc, 2*maxAsks, 32<<10), queue: make(chan []byte, 1024)}
 			go s.drain()
 			go func() {
 				for {
@@ -446,90 +440,30 @@ func (r *Relay) hold(ch uint64, b []byte, from netip.AddrPort, on *wirePort, s *
 	}
 }
 
-// prefix is what counts as one address: with IPv6, every customer gets at least
-// a whole /64.
-func prefix(a net.Addr) netip.Prefix {
-	p, err := netip.ParseAddrPort(a.String())
-	if err != nil {
-		return netip.Prefix{}
-	}
-	ip, bits := p.Addr().Unmap().WithZone(""), 32
-	if ip.Is6() {
-		bits = 64
-	}
-	n, _ := ip.Prefix(bits)
-	return n
-}
-
-// around is the larger network that an IPv6 prefix is in. Some customers get
-// one of those.
-func around(p netip.Prefix) netip.Prefix {
-	if p.Bits() == 64 {
-		p, _ = p.Addr().Prefix(48)
-	}
-	return p
-}
-
-// crowded reports whether a new client has to prove its address before the relay
-// keeps anything for it. Otherwise forged packets could use up what one address,
-// or everyone together, may have.
-func (r *Relay) crowded(a net.Addr) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.hasty[prefix(a)] >= maxHasty || r.open > maxConns/2
-}
-
-// enter counts a connection, and returns false if there are too many.
-func (r *Relay) enter(from netip.Prefix) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.open >= maxConns || r.conns[from] >= maxConnsIP || r.conns[around(from)] >= wide*maxConnsIP {
-		return false
-	}
-	r.open++
-	r.hasty[from]++
-	r.conns[from]++
-	if w := around(from); w != from {
-		r.conns[w]++
-	}
-	return true
-}
-
-func (r *Relay) exit(from netip.Prefix) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.open--
-	less(r.conns, from)
-	if w := around(from); w != from {
-		less(r.conns, w)
-	}
-}
-
-func less(m map[netip.Prefix]int, p netip.Prefix) {
-	if m[p]--; m[p] == 0 {
-		delete(m, p)
-	}
-}
-
-// greet waits until the handshake is over.
-func (r *Relay) greet(s *station, from netip.Prefix) {
-	select {
-	case <-s.conn.HandshakeComplete():
-	case <-s.conn.Context().Done():
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	less(r.hasty, from)
-}
-
 func (r *Relay) serveConn(ctx context.Context, s *station) {
 	defer s.conn.CloseWithError(0, "")
-	from := prefix(s.conn.RemoteAddr())
-	if !r.enter(from) {
+	leave := r.conns.Enter(s.conn.RemoteAddr())
+	if leave == nil {
 		return
 	}
-	defer r.exit(from)
-	go r.greet(s, from)
+	defer leave()
+	from := link.Network(s.conn.RemoteAddr())
+	if s.on != nil {
+		go func() { // until then it counts as a handshake
+			select {
+			case <-s.conn.HandshakeComplete():
+				link.Admit(s.conn)
+			case <-s.conn.Context().Done():
+			}
+		}()
+		go func() { // clients only send datagrams to see whether we are here
+			for {
+				if _, err := s.conn.ReceiveDatagram(s.conn.Context()); err != nil {
+					return
+				}
+			}
+		}()
+	}
 	if cs := s.conn.TLS(); !cs.DidResume || len(cs.PeerCertificates) == 0 {
 		select {
 		case <-s.conn.HandshakeComplete():
@@ -549,12 +483,23 @@ func (r *Relay) serveConn(ctx context.Context, s *station) {
 			s.conn.CloseWithError(1, "nothing asked")
 		}
 	}).Stop()
+	asks := make(chan struct{}, maxAsks)
 	for {
 		st, err := s.conn.Accept(ctx)
 		if err != nil {
 			return
 		}
-		go r.serveStream(ctx, s, st, peer, from, &busy)
+		select {
+		case asks <- struct{}{}:
+		case <-s.conn.Context().Done():
+			return
+		}
+		go func() { r.serveStream(ctx, s, st, peer, from, &busy); <-asks }()
+		select { // one request may come early; the address may still be forged
+		case <-s.conn.HandshakeComplete():
+		case <-s.conn.Context().Done():
+			return
+		}
 	}
 }
 
@@ -590,8 +535,8 @@ func parseChannel(s string) (uint64, bool) {
 }
 
 func (r *Relay) serveStream(ctx context.Context, s *station, st link.Stream, peer string, from netip.Prefix, busy *atomic.Bool) {
-	defer st.CancelRead()
 	defer st.Close()
+	defer st.CancelRead() // first, or a client that does not read keeps its unread bytes here
 	st.SetReadDeadline(time.Now().Add(10 * time.Second))
 	typ, b, err := wire.ReadFrame(st, maxMessage)
 	if err != nil {
@@ -679,10 +624,6 @@ func (r *Relay) serveStream(ctx context.Context, s *station, st link.Stream, pee
 		x := r.plates[p.Plate]
 		online := x.key != "" && time.Now().Before(x.end) && r.homes[x.key] != nil
 		r.mu.RUnlock()
-		if !online && !r.guesses.take(1) {
-			refuse("too_many", "too many wrong codes come in at the moment; wait a minute, or use axs pair --local")
-			return
-		}
 		if !online {
 			refuse("no_such_code", "no machine waits for a code that ends in %s", p.Plate)
 			return
@@ -700,7 +641,7 @@ func (r *Relay) serveStream(ctx context.Context, s *station, st link.Stream, pee
 		}
 		cctx, cancel := context.WithCancel(s.conn.Context())
 		defer cancel()
-		c := &channel{client: s, from: around(from), events: event, end: cancel, since: time.Now(),
+		c := &channel{client: s, from: link.Around(from), events: event, end: cancel, since: time.Now(),
 			up: line{rate: r.conf.Rate, waits: &r.waits}, down: line{rate: r.conf.Rate, waits: &r.waits}}
 		if e := r.connect(ch, c, p.Key); e != nil {
 			refuse(e.Code, "%s", e.Message)
@@ -746,8 +687,8 @@ func (r *Relay) may(from netip.Prefix, n int) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ok := r.askedOf(from, 1).take(n)
-	if w := around(from); w != from {
-		ok = r.askedOf(w, wide).take(n) && ok
+	if w := link.Around(from); w != from {
+		ok = r.askedOf(w, link.Wide).take(n) && ok
 	}
 	return ok
 }
@@ -772,11 +713,11 @@ func (r *Relay) register(key string, from netip.Prefix, s *station, events func(
 			if h.from == from {
 				near++
 			}
-			if around(h.from) == around(from) {
+			if link.Around(h.from) == link.Around(from) {
 				wider++
 			}
 		}
-		if len(r.homes) >= maxHosts || near >= maxHostsIP || wider >= wide*maxHostsIP {
+		if len(r.homes) >= maxHosts || near >= maxHostsIP || wider >= link.Wide*maxHostsIP {
 			return nil, true
 		}
 	}

@@ -86,6 +86,17 @@ func ResetRelay(state, before string) {
 	}
 }
 
+// ChooseRelay is WriteRelay for a choice that outlives a code which is still open.
+func ChooseRelay(state string, at *ident.Address) error {
+	if p := LastPairing(state); p != nil && p.By == "" && p.Before != "" {
+		p.Before = ""
+		if err := p.Write(state); err != nil {
+			return err
+		}
+	}
+	return WriteRelay(state, at)
+}
+
 const relayCheck = time.Second
 
 // ServeRelay keeps this machine reachable through the chosen relay until ctx
@@ -97,6 +108,7 @@ func (s *Server) ServeRelay(ctx context.Context) {
 	var seen time.Time
 	first := true
 	for ctx.Err() == nil {
+		cleanUp(s.state)
 		var mod time.Time
 		if st, err := os.Stat(relayPath(s.state)); err == nil {
 			mod = st.ModTime()
@@ -126,7 +138,7 @@ func (s *Server) useRelay(ctx context.Context, at ident.Address) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	h := s.relayHost(at)
 	h.Serve = func(c link.Conn) {
-		s.serveClient(ctx, c, func() { h.Meet(ctx, c.RemoteAddr()) })
+		s.serveClient(ctx, c, func(c link.Conn) { go h.Meet(ctx, c.RemoteAddr()) })
 	}
 	done := make(chan struct{})
 	go func() {

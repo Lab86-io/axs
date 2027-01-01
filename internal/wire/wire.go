@@ -100,8 +100,14 @@ func ReadFrame(r io.Reader, max int) (byte, []byte, error) {
 	if n > max || n > MaxFrame {
 		return 0, nil, fmt.Errorf("frame of %d bytes exceeds limit", n)
 	}
-	p := make([]byte, n)
-	if _, err := io.ReadFull(r, p); err != nil {
+	// Announcing much is cheap, so only its start gets room before it is there.
+	p := make([]byte, min(n, 4<<10))
+	_, err := io.ReadFull(r, p)
+	if got := len(p); err == nil && n > got {
+		p = append(make([]byte, 0, n), p...)[:n]
+		_, err = io.ReadFull(r, p[got:])
+	}
+	if err != nil {
 		if errors.Is(err, io.EOF) {
 			err = io.ErrUnexpectedEOF
 		}
