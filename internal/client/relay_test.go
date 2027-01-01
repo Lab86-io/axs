@@ -63,8 +63,8 @@ func TestOnlyTheRelayKnowsTheWay(t *testing.T) {
 	c := New(id, ident.Address{Key: h.key}, t.TempDir())
 	defer c.Close()
 	c.Relay = at
-	r := mustExec(t, c, wire.ExecParams{Script: "echo hello"})
-	if r.Stdout == nil || strings.TrimSpace(r.Stdout.Data) != "hello" {
+	r := mustExec(t, c, self("args", "hello"))
+	if r.Stdout == nil || r.Stdout.Data != `["hello"]` {
 		t.Errorf("%+v", r)
 	}
 	// The host let us in, so the two may now look for each other.

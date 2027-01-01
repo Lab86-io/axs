@@ -28,6 +28,16 @@ func (o *once) WriteTo(b []byte, a net.Addr) (int, error) {
 
 func (o *once) ReadFrom([]byte) (int, net.Addr, error) { <-o.done.Done(); return 0, nil, net.ErrClosed }
 
+func local(t *testing.T) net.PacketConn {
+	t.Helper()
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	return pc
+}
+
 // Hellos that nobody finishes must not pile up, whoever seems to send them.
 func TestHalfHellos(t *testing.T) {
 	s, err := New(t.TempDir(), true)
@@ -35,15 +45,7 @@ func TestHalfHellos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	local := func() net.PacketConn {
-		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { pc.Close() })
-		return pc
-	}
-	pc := local()
+	pc := local(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go s.serveQUIC(ctx, pc)
@@ -52,7 +54,7 @@ func TestHalfHellos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 60 {
-		tr := &quic.Transport{Conn: &once{PacketConn: local(), done: ctx}}
+		tr := &quic.Transport{Conn: &once{PacketConn: local(t), done: ctx}}
 		go tr.DialEarly(ctx, pc.LocalAddr(), ident.ClientTLS(id, s.Key(), nil), link.QUICConfig(false))
 		time.Sleep(6 * time.Millisecond)
 	}

@@ -105,7 +105,7 @@ func (s *Server) ServeRelay(ctx context.Context) {
 	var now ident.Address
 	stop := func() {}
 	defer func() { stop() }()
-	var seen time.Time
+	var seen, bad time.Time
 	first := true
 	for ctx.Err() == nil {
 		cleanUp(s.state)
@@ -114,14 +114,17 @@ func (s *Server) ServeRelay(ctx context.Context) {
 			mod = st.ModTime()
 		}
 		if first || !mod.Equal(seen) {
-			first, seen = false, mod
 			at, _, err := ReadRelay(s.state)
-			if err != nil {
-				s.logf("relay: %v", err)
-			}
-			if at != now {
-				stop()
-				stop, now = s.useRelay(ctx, at), at
+			switch {
+			case err == nil:
+				first, seen = false, mod
+				if at != now {
+					stop()
+					stop, now = s.useRelay(ctx, at), at
+				}
+			case !mod.Equal(bad): // the next try may work: Windows locks files that change
+				bad = mod
+				s.logf("relay: %v; still using the last choice", err)
 			}
 		}
 		select {
