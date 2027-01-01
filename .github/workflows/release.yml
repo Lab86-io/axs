@@ -1,4 +1,4 @@
-# Push a tag such as v0.4.0 to publish a release everywhere. CONTRIBUTING.md
+# Push a tag such as v0.5.0 to publish a release everywhere. CONTRIBUTING.md
 # lists the keys that this needs.
 name: release
 on:

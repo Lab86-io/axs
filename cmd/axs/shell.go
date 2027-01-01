@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/relay"
 	"github.com/Lab86-io/axs/internal/screen"
 	"github.com/Lab86-io/axs/internal/term"
 	"github.com/Lab86-io/axs/internal/wire"
@@ -99,11 +100,19 @@ func openShell(ctx context.Context, host, job string, tries []wire.ExecParams) e
 		case <-time.After(100 * time.Millisecond):
 			if time.Since(t) > 12*time.Second {
 				l.Close()
-				return &wire.Error{Code: "unreachable", Message: "no answer from " + host + " at " + addr.Addr + " over UDP or TCP; if it has a new address, axs find looks for it", Executed: wire.ExecNo, Retry: "same_id"}
+				return &wire.Error{Code: "unreachable", Message: "no answer from " + host + saved.ways(addr) + "; if it has a new address, axs find looks for it", Executed: wire.ExecNo, Retry: "same_id"}
 			}
 			continue
 		}
 		break
+	}
+	if relay.Route(c.Conn()) != "" {
+		go func() { // it may have a new address at home
+			var i wire.Info
+			if c.Call(ctx, "info", struct{}{}, 0, nil, &i, nil) == nil {
+				updateHost(host, saved, learnReach(saved, i.Reach, true))
+			}
+		}()
 	}
 	restore, err := term.Raw()
 	if err != nil {

@@ -1,4 +1,4 @@
-package server
+package link
 
 import (
 	"fmt"
@@ -6,26 +6,26 @@ import (
 )
 
 func TestGate(t *testing.T) {
-	g := gate{from: map[string]int{}}
+	g := NewGate()
 	n := 0
 	for range 1000 {
-		if g.enter("a") {
+		if g.Enter("a") {
 			n++
 		}
 	}
-	if n != maxPendingIP || !g.enter("b") {
+	if n != MaxPendingIP || !g.Enter("b") {
 		t.Errorf("one address got %d places", n)
 	}
 	for i := range 5000 {
-		g.enter(fmt.Sprint(i))
+		g.Enter(fmt.Sprint(i))
 	}
-	if g.all != maxPending || g.enter("c") {
+	if g.all != MaxPending || g.Enter("c") {
 		t.Errorf("%d places in all", g.all)
 	}
 	for range n {
-		g.leave("a")
+		g.Leave("a")
 	}
-	if _, left := g.from["a"]; left || !g.enter("c") {
+	if _, left := g.from["a"]; left || !g.Enter("c") {
 		t.Error("places are not given back")
 	}
 }

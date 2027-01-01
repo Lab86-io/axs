@@ -1,6 +1,6 @@
 # AXS/0: Agent eXecution Shell
 
-Status: draft 0.4, December 2026. "Must" and "must not" are requirements. Draft 0.4 adds pairing (11.3) and what copying folders needs (10) to draft 0.3.
+Status: draft 0.5, January 2027. "Must" and "must not" are requirements. Draft 0.5 adds relays (14) and longer pairing codes (11.3) to draft 0.4.
 
 AXS opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
 
@@ -68,7 +68,7 @@ A client can ask whether a server is at an address, or send the question to a br
 
 `00` `axs who 0` `0A`, 8 random bytes, then zeros.
 
-The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.4.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
+The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.5.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
 
 - An answer must not be longer than the question. Otherwise a server could be used to flood someone else.
 - A server should answer private, link-local and tailnet addresses only.
@@ -79,6 +79,7 @@ The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"na
 - An identity is an Ed25519 key, written `ed25519:` followed by the unpadded base64url public key.
 - Each side presents its key in a self-signed X.509 certificate. Names and validity dates in the certificate have no meaning. Both sides must present one.
 - A host address is `axs://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
+- Without a host and port, as in `axs://<base64url key>@`, the address says only who the host is. A relay (section 14) then has to know where.
 
 ## 4. Framing
 
@@ -328,7 +329,7 @@ Paths are absolute or start with `~/`.
 
 To copy a folder, a client lists the target, skips every file whose size and time already match, and sends the others as separate requests at the same time. That needs no operation of its own.
 
-`info` describes the host and what the calling key may do.
+`info` describes the host and what the calling key may do. It may also say how else to reach the host: `at` is its address and port on its own network, and `relay` is the address of the relay it is connected to (section 14). The answer to `pair` has the same two fields. The host proved its key, so a client may save both, but it must keep checking that key on every way.
 
 ## 11. Access
 
@@ -390,6 +391,7 @@ The code is weak, so the design leaves no time to guess it. The salt depends on 
 - The answer may get lost. Until the code expires, the host must therefore accept it again from the key that used it, and from no other.
 - A host with an open code adds `"pairing": true` to its answers in section 2.4.
 - Errors are `not_pairing` when no code is open and `pair_failed` when the code is wrong.
+- If the host is connected to a relay, 4 more characters may follow the code, as in `XXXX-XXXX-XXXX`. They come from the relay, which knows the host by them. They must not enter the computation, and the client must not tell the relay any of the first eight.
 
 ## 12. Security notes
 
@@ -410,6 +412,68 @@ A program on the host can ask for the viewer's attention. The host may be hostil
 - `notify` text should carry the host's name.
 - `clipboard` can set the viewer's clipboard. A client must not let the host read it.
 
+### 12.3 For relays
+
+A relay (section 14) is not trusted with anything but delivery. It learns which host keys are connected, the network addresses of both ends, and when and how much they send. It sees no client keys, because a client shows it a key made for that one connection.
+
+- A relay can refuse service or slow it down. It cannot read or change anything, or pose as either end, since the connection inside is an ordinary AXS connection with its own keys.
+- It must forward only between the two ends of a channel, and only packets that come from those ends. Otherwise it could be used to send traffic to others.
+- It must not tell a client where a host is until the host asks for that.
+- A client that has not finished the handshake with the relay may have forged its address. Until then, the relay must send it at most three times as many bytes from a channel as it received there.
+- It should limit machines, connections and requests per address, and the rate of each channel. IPv6 addresses should be counted by /64 and again by /48, because one customer may have that many.
+- Anyone can open channels to a host whose key they know. The relay should keep places for other clients, and should not count the clients that the host accepted against the strangers.
+- A host that also answers on a port of its own must use another stateless reset key for its connections through the relay. Otherwise one port can be made to write resets for the other.
+
 ## 13. Not in this version
 
 Switching between user accounts, directory sync, UDP tunnels, X11 forwarding, SCP and SFTP compatibility, passwords, certificates issued by an authority, and hardware-backed keys.
+
+## 14. Relays
+
+Two machines behind routers cannot call each other. Both can call a relay, which passes packets between them, and with its help they often find a direct way after all. A relay has an identity and an address like a host, `axs://<base64url key>@<host>:<port>`, and a client must check its key in the same way.
+
+### 14.1 Talking to a relay
+
+The ALPN name is `axs-relay/0`. QUIC and TCP work as in section 2, and requests and events as in sections 4 to 6, without an `id`.
+
+| Operation | Sent by | Parameters | Answer |
+|---|---|---|---|
+| `relay.host` | a host | none | `result`, then the stream stays open for `meet` and `end` events. It ends when the host is no longer registered |
+| `relay.status` | a host | none | `{"online": true}` if its key is registered |
+| `relay.plate` | a host | none | `{"plate": "R4FW"}`, good for 10 minutes (section 11.3) |
+| `relay.find` | a client | `{"plate": "R4FW"}` | `{"key": "ed25519:…"}`, or `no_such_code` |
+| `relay.connect` | a client | `{"key": "ed25519:…", "channel": "<16 hex digits>"}` | `result`, then the stream stays open for `meet` events. Closing it closes the channel |
+| `relay.meet` | a host | `{"channel": "…"}` | `result`, and a `meet` event to both ends if a direct way is possible |
+
+- A host proves with its TLS certificate that it has the key that it registers. A second registration of the same key replaces the first.
+- A client should use a new key for every connection to a relay.
+- The client chooses the channel number at random. It may send packets right behind the request, without waiting for the answer, and both may be early data. The relay should keep packets for an unknown channel for up to a second.
+- Errors are `offline` if the host is not registered, and `starting` if the relay was only just started, so that the host may not have noticed yet. A client should try again after `starting`. `too_many` means that a limit was reached, and is worth another try a little later.
+- When a channel closes, the relay sends the host an `end` event with `{"channel": "…"}`. The host can then forget the client, unless the two have found a direct way.
+- A host may refuse a key at the relay that it accepts on its own network, for instance because a tailnet let it in. A client that knows an address of the host should try that before it reports `unauthorized` or `join`.
+
+### 14.2 Packets
+
+Channel traffic is not inside the QUIC connection with the relay. It uses the same UDP ports, and starts with a byte that QUIC never starts with. Where UDP is blocked, the same packets travel as datagrams on the TCP connection (section 2.2).
+
+| First byte | Then | Meaning |
+|---|---|---|
+| `02` | channel (8 bytes), a QUIC packet | client to relay to host |
+| `03` | channel (8 bytes), a QUIC packet | host to relay to client |
+| `04` | pair id (8 bytes), a QUIC packet | straight from one end to the other |
+| `05` | pair id (8 bytes), kind (1 byte), nonce (8 bytes), tag (16 bytes) | a knock. Kind 0 asks and kind 1 answers |
+
+The QUIC packets belong to an ordinary AXS connection between client and host. Both ends give that connection one peer address that does not change, whichever way its packets take. The relay drops what it may not forward, and packets beyond a rate limit, as any network does.
+
+### 14.3 Finding the direct way
+
+A host must send `relay.meet` once it has accepted a request on a channel. Before that it does not know the client, and nobody else should learn its address. A relay closes a channel that the host has not accepted in this way within 15 seconds.
+
+The relay then sends both ends a `meet` event with `{"channel": "…", "pair": "<16 hex digits>", "secret": "<32 bytes in base64>", "addr": "<address and port of the other end>"}`. The address is the one that the relay sees.
+
+1. Both ends start to knock at that address, about every 100 ms for 3 seconds, and every 10 seconds after that. Since both send, each router takes the other's packets for answers.
+2. The tag is the first 16 bytes of HMAC-SHA256 with the secret, over `axs knock host` or `axs knock client`, depending on the sender, a newline, and the knock up to the tag. Knocks with a wrong tag are ignored.
+3. A question is answered with the same nonce. An end may use a way once it got an answer from there to a question of its own.
+4. While it uses that way, it keeps asking, at least every 15 seconds. After a second without an answer it should send packets both ways, and after 5 seconds only through the relay again.
+
+A direct way continues to work if the relay goes away.

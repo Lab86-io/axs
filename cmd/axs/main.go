@@ -22,6 +22,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/client"
 	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/relay"
 	"github.com/Lab86-io/axs/internal/screen"
 	"github.com/Lab86-io/axs/internal/server"
 	"github.com/Lab86-io/axs/internal/term"
@@ -33,10 +34,12 @@ const usage = `axs - remote shells and commands for people and agents
 Start
   axs                             search your machines and open a terminal on one
   axs find [TEXT] [--json]        list the machines on your tailnet and local network
-  axs pair                        show a code that lets one other machine in
+  axs pair                        show a code that lets one other machine in, from any network
+      --local (only from your own networks, without the relay)
   axs pair [HOST] CODE            use that code on the other machine
   axs up [USER@]HOST [--tailnet]  set a machine up over your existing ssh login
-  axs HOST                        open a terminal that survives a lost connection
+  axs HOST                        open a terminal that survives a lost connection;
+                                  offers to set HOST up first if only ssh knows it
   axs HOST CMD ARG...             run one command, or "one quoted command line"
   axs HOST -p "PROMPT"            have the coding agent on HOST answer a prompt
 
@@ -84,9 +87,9 @@ Ports
       --install (add it to ~/.ssh/config, for "ssh HOST.axs")  --remove
 
 Machines and access
-  axs host ls                     axs host rm NAME        axs info HOST
+  axs host ls                     axs host rm NAME        axs info HOST (and how it is reached)
   axs host trust NAME             open what it shows without asking (distrust undoes it)
-  axs host add NAME axs://KEY@ADDR[:PORT] [-- VIA COMMAND...]
+  axs host add NAME axs://KEY@ADDR[:PORT] [--relay] [-- VIA COMMAND...]
   axs race HOST                   time axs against ssh on your own link
   axs grant HOST KEY --ttl 1h [--op OP] [--exec "git status"] [--path DIR] [--net HOST:PORT]
   axs id                          this machine's key
@@ -99,6 +102,9 @@ On the machine you connect to
   axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
   axs authorize KEY [--name N]    let in one key; axs address prints what that client needs
   axs revoke KEY|NAME|tailnet
+  axs relay                       is this machine reachable from anywhere?  axs relay on|off
+  axs relay serve [--listen HOST:PORT] [--name HOST]    run a relay of your own
+      --rate MBIT (for one connection)  --total MBIT    use it with: axs relay on ADDRESS
       Limits, for pair and authorize: --op OP  --exec "CMD ARG"  --path DIR  --net HOST:PORT  --ttl DUR
 
 HOST is a saved name, a device on your tailnet or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
@@ -167,6 +173,8 @@ type hostEntry struct {
 	SSH  []string `json:"ssh,omitempty"` // arguments that make ssh reach it, for axs race
 
 	Trust bool `json:"trust,omitempty"` // files and links it shows open without asking
+
+	Relay string `json:"relay,omitempty"` // axs:// address of a relay that it is connected to
 }
 
 func (h *hostEntry) UnmarshalJSON(b []byte) error {
@@ -230,15 +238,38 @@ func lookup(name string) (ident.Address, hostEntry, error) {
 			return ident.Address{}, h, err
 		}
 		var ok bool
-		if h, ok = m[name]; !ok {
+		if h, ok = m[name]; !ok && strings.Contains(name, "@") {
+			var names []string
+			for n, x := range m { // saved as HOST, by axs up USER@HOST
+				if len(x.SSH) > 0 && x.SSH[len(x.SSH)-1] == name {
+					h, ok = x, true
+					names = append(names, n)
+				}
+			}
+			if len(names) > 1 { // such as containers that differ only in their port
+				sort.Strings(names)
+				return ident.Address{}, hostEntry{}, wire.Refuse("unknown_host", "%s could be any of these saved machines: %s; use one of those names", name, strings.Join(names, ", "))
+			}
+		}
+		if !ok {
 			if h, err = meet(context.Background(), name); err != nil {
+				if offering && offer(context.Background(), name, err) {
+					return lookup(name)
+				}
 				return ident.Address{}, h, err
 			}
 		}
 	}
 	a, err := ident.ParseAddress(h.Addr)
+	if err == nil && a.Addr == "" && len(h.Via) == 0 && h.relay().Key == "" {
+		err = fmt.Errorf("%s can only be reached through a relay, and there is none", name)
+	}
 	return a, h, err
 }
+
+// offering is set for commands that a person runs, where a machine without axs
+// can be set up on the way.
+var offering bool
 
 func dial(name string) (*client.Client, error) {
 	a, h, err := lookup(name)
@@ -254,7 +285,7 @@ func dialEntry(a ident.Address, h hostEntry) *client.Client {
 		sessions = ""
 	}
 	c := client.New(identity(), a, sessions)
-	c.Grant, c.Via = os.Getenv("AXS_GRANT"), h.Via
+	c.Grant, c.Via, c.Relay = os.Getenv("AXS_GRANT"), h.Via, h.relay()
 	return c
 }
 
@@ -304,6 +335,7 @@ func main() {
 	}
 	cmd, in := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	offering = slices.Contains([]string{"shell", "run", "ask", "cp", "forward"}, cmd) || !slices.Contains(commands, cmd)
 	switch cmd {
 	case "exec", "run":
 		cmdRun(ctx, cmd, fs, in)
@@ -344,6 +376,8 @@ func main() {
 		cmdFind(ctx, fs, in)
 	case "pair":
 		cmdPair(ctx, fs, in)
+	case "relay":
+		cmdRelay(ctx, fs, in)
 	case "ask":
 		cmdAsk(ctx, fs, in)
 	case "completion":
@@ -367,9 +401,7 @@ func main() {
 	case "info":
 		a := parse(fs, in)
 		a.need(1, "info HOST")
-		var out wire.Info
-		call(ctx, a.pos[0], "info", nil, &out)
-		printJSON(os.Stdout, out)
+		cmdInfo(ctx, a.pos[0])
 	case "id":
 		fmt.Println(identity().Pub)
 	case "host":
@@ -408,6 +440,40 @@ func main() {
 			cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe", "--"}, in...))
 		}
 	}
+}
+
+func cmdInfo(ctx context.Context, host string) {
+	c, err := dial(host)
+	if err != nil {
+		die(err)
+	}
+	defer c.Close()
+	var out struct {
+		wire.Info
+		Route string `json:"route"`
+	}
+	if err := c.Call(ctx, "info", struct{}{}, 0, nil, &out.Info, nil); err != nil {
+		c.Close()
+		die(err)
+	}
+	way := func() string { return relay.Route(c.Conn()) }
+	for t := time.Now(); way() == relay.Relayed && time.Since(t) < 3*time.Second; { // the two ends may still find each other
+		time.Sleep(50 * time.Millisecond)
+	}
+	switch way() {
+	case relay.Relayed:
+		out.Route = "through the relay"
+	case relay.Direct:
+		out.Route = "direct, found with the relay's help"
+	default:
+		if out.Route = "direct"; c.Conn() != nil {
+			out.Route += " over " + c.Conn().Proto()
+		}
+		if len(c.Via) > 0 {
+			out.Route = "through " + c.Via[0]
+		}
+	}
+	printJSON(os.Stdout, out)
 }
 
 func call(ctx context.Context, host, op string, params, out any) {
@@ -688,12 +754,25 @@ func cmdFiles(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 }
 
 func cmdHost(fs *flag.FlagSet, in []string) {
+	var through optFlag
+	fs.Var(&through, "relay", "")
 	a := parse(fs, in)
 	switch {
 	case len(a.pos) == 3 && a.pos[0] == "add":
 		addr, err := ident.ParseAddress(a.pos[2])
+		h := hostEntry{Addr: addr.String(), Via: a.rest}
+		if through.v == "true" {
+			if at, ok := usualRelay(); ok {
+				h.Relay = at.String()
+			}
+		} else if h.Relay = through.v; h.Relay != "" && h.relay().Key == "" {
+			err = fmt.Errorf("--relay=%s is not the address of a relay", h.Relay)
+		}
+		if err == nil && addr.Addr == "" && h.Relay == "" {
+			err = errors.New("the address has no host; add --relay if only a relay can reach it")
+		}
 		if err == nil {
-			err = saveHost(a.pos[1], hostEntry{Addr: addr.String(), Via: a.rest})
+			err = saveHost(a.pos[1], h)
 		}
 		if err != nil {
 			die(err)
@@ -732,6 +811,9 @@ func cmdHost(fs *flag.FlagSet, in []string) {
 			fmt.Printf("%s\t%s", n, m[n].Addr)
 			if len(m[n].Via) > 0 {
 				fmt.Printf("\tvia %s", strings.Join(m[n].Via, " "))
+			}
+			if at := m[n].relay(); at.Key != "" {
+				fmt.Printf("\tor through %s", relayName(at))
 			}
 			if m[n].Trust {
 				fmt.Print("\ttrusted")

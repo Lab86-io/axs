@@ -34,8 +34,6 @@ import (
 const (
 	opRetention  = 15 * time.Minute // must exceed 2x the freshness window
 	strangerTime = 10 * time.Second // to make one permitted request
-	maxPending   = 1024             // TCP handshakes in progress
-	maxPendingIP = 64               // of those, from one address
 	refusalBurst = 100              // refused strangers logged at once; then one per second
 )
 
@@ -67,6 +65,10 @@ type Server struct {
 	netMu   sync.Mutex
 	net     *tailnet.Net
 	netAt   time.Time
+
+	// Where says at which address machines on the same network can reach this
+	// one. It may be nil, and must be quick.
+	Where func() string
 }
 
 func New(state string, quiet bool) (*Server, error) {
@@ -148,12 +150,18 @@ func (s *Server) tidy(ctx context.Context) {
 	}
 }
 
+// resetKey differs for each port. With one key for two of them, anybody could
+// have one port write a reset for a connection on the other.
+func (s *Server) resetKey(port string) *quic.StatelessResetKey {
+	k := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-reset-v0\x00"+port), s.id.Priv.Seed()...)))
+	return &k
+}
+
 func (s *Server) serveQUIC(ctx context.Context, pc net.PacketConn) error {
-	reset := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-reset-v0\x00"), s.id.Priv.Seed()...)))
 	var sec, n atomic.Int64
 	tr := &quic.Transport{
 		Conn:              pc,
-		StatelessResetKey: &reset, // clients notice a restarted server at once
+		StatelessResetKey: s.resetKey(""), // clients notice a restarted server at once
 		VerifySourceAddress: func(net.Addr) bool {
 			// Under load, make clients prove their address before we do any work.
 			if now := time.Now().Unix(); sec.Swap(now) != now {
@@ -185,7 +193,7 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 	defer context.AfterFunc(ctx, func() { tl.Close() })()
 	conf := ident.ServerTLS(s.id)
 	conf.SessionTicketsDisabled = true // they save no round trip here
-	g := gate{from: map[string]int{}}
+	g := link.NewGate()
 	for {
 		nc, err := tl.Accept()
 		if err != nil {
@@ -200,7 +208,7 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 			return err
 		}
 		ip, _, _ := net.SplitHostPort(nc.RemoteAddr().String())
-		if !g.enter(ip) {
+		if !g.Enter(ip) {
 			nc.Close()
 			continue
 		}
@@ -209,7 +217,7 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			err := tc.HandshakeContext(hctx)
 			cancel()
-			g.leave(ip)
+			g.Leave(ip)
 			if err != nil {
 				nc.Close()
 				return
@@ -219,39 +227,12 @@ func (s *Server) serveTCP(ctx context.Context, tl net.Listener) error {
 	}
 }
 
-// gate counts TCP handshakes in progress, so that one address cannot shut
-// everyone else out.
-type gate struct {
-	mu   sync.Mutex
-	all  int
-	from map[string]int
-}
-
-func (g *gate) enter(ip string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.all >= maxPending || g.from[ip] >= maxPendingIP {
-		return false
-	}
-	g.all++
-	g.from[ip]++
-	return true
-}
-
-func (g *gate) leave(ip string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.all--
-	if g.from[ip]--; g.from[ip] == 0 {
-		delete(g.from, ip)
-	}
-}
-
 // conn is one client connection and the terminals it is showing.
 type conn struct {
 	link.Conn
 	from  netip.Addr  // where the client is, as far as the network can tell
 	known atomic.Bool // has made a permitted request
+	meet  func()      // through a relay: lets the client know where we are
 
 	mu     sync.Mutex
 	live   map[uint64]*attachment
@@ -350,8 +331,10 @@ func (c *conn) datagrams(ctx context.Context) {
 	}
 }
 
-func (s *Server) serveConn(ctx context.Context, lc link.Conn) {
-	c := &conn{Conn: lc, from: address(lc.RemoteAddr()), live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
+func (s *Server) serveConn(ctx context.Context, lc link.Conn) { s.serveClient(ctx, lc, nil) }
+
+func (s *Server) serveClient(ctx context.Context, lc link.Conn, meet func()) {
+	c := &conn{Conn: lc, meet: meet, from: address(lc.RemoteAddr()), live: map[uint64]*attachment{}, leases: map[*lease]bool{}}
 	defer c.CloseWithError(0, "")
 	// A resumed session already names its client key. A fresh one must finish the
 	// handshake first, because until then the client has proved nothing.
@@ -435,7 +418,9 @@ func (s *Server) serveStream(st link.Stream, c *conn, peer string) {
 	}
 	s.record(peer, a, &req, e) // before acting, so a crash cannot hide a command
 	if e == nil {
-		c.known.Store(true)
+		if !c.known.Swap(true) && c.meet != nil {
+			go c.meet()
+		}
 		if e = s.dispatch(st, c, a, &req); e != nil {
 			s.record(peer, a, &req, e)
 		}
@@ -938,7 +923,7 @@ func (s *Server) info(a *authz) *wire.Info {
 	}
 	return &wire.Info{Version: wire.Software, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		User: name, Home: s.home, Shell: userShell(), Time: time.Now().UnixMilli(),
-		Principal: a.peer, Caps: a.caps}
+		Principal: a.peer, Caps: a.caps, Reach: s.reach()}
 }
 
 // record appends one audit line per request. Env values and file contents are

@@ -169,7 +169,7 @@ func (e *KeyMismatch) Error() string {
 }
 
 // Address is axs://<key>@host:port. The key is part of the address, so there is
-// no trust-on-first-use step.
+// no trust-on-first-use step. Without host and port, only a relay knows the way.
 type Address struct {
 	Key  string `json:"key"`
 	Addr string `json:"addr"`
@@ -181,12 +181,15 @@ func (a Address) String() string {
 
 func ParseAddress(s string) (Address, error) {
 	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "axs" || u.User == nil || u.Hostname() == "" {
+	if err != nil || u.Scheme != "axs" || u.User == nil || u.Hostname() == "" && u.Host != "" {
 		return Address{}, errors.New("address must look like axs://<host key>@host[:port]")
 	}
 	key := keyPrefix + u.User.Username()
 	if _, err := Parse(key); err != nil {
 		return Address{}, err
+	}
+	if u.Host == "" {
+		return Address{Key: key}, nil
 	}
 	port := u.Port()
 	if port == "" {

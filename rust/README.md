@@ -48,6 +48,10 @@ There are two longer [examples](https://github.com/Lab86-io/axs/tree/main/rust/e
 It uses QUIC, and TLS over TCP where UDP is blocked. The key of the host is part of
 its address and is checked on every connection.
 
+It does not use [relays](https://github.com/Lab86-io/axs#from-anywhere) yet. It reaches
+a machine at home, on a tailnet or at a public address, and leaves out the ones that
+only a relay can reach.
+
 It reads the key and the saved hosts of the `axs` program from `~/.axs`, or from
 `$AXS_HOME`. An app can also bring its own `Identity` and `Address`.
 
@@ -81,7 +85,7 @@ broke after the request was sent. If the command has a job, the error names it, 
 - Predicted typing (section 8.7)
 - Terminals without a screen on the host (`raw`)
 
-It is tested on Linux, macOS and Windows against version 0.4 of the server, and also
+It is tested on Linux, macOS and Windows against version 0.5 of the server, and also
 works with 0.3.
 
 ## Tests

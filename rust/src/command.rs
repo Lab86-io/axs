@@ -308,7 +308,7 @@ pub(crate) fn time<'a, D: Deserializer<'a>>(d: D) -> Result<SystemTime, D::Error
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[non_exhaustive]
 pub struct Info {
-    /// The software of the server, such as `axs/0.4.0`.
+    /// The software of the server, such as `axs/0.5.0`.
     #[serde(default, deserialize_with = "safe")]
     pub version: String,
     /// The name of the machine.

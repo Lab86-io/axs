@@ -15,6 +15,7 @@ use crate::wire;
 
 const LETTERS: &str = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // without the ones that look alike
 const LENGTH: usize = 8;
+const PLATE: usize = 4; // what may follow it is for a relay
 const PATIENCE: Duration = Duration::from_secs(30); // a small machine needs a while to check a code
 
 /// A host that this client was introduced to.
@@ -57,10 +58,12 @@ pub async fn pair(identity: &Identity, at: &str, code: &str, name: &str) -> Resu
 }
 
 /// Reads a code the way people type it. Anything else is an error, because
-/// leaving out strange characters could turn a typo into a wasted attempt.
+/// leaving out strange characters could turn a typo into a wasted attempt. The
+/// end that helps a relay to find the machine is dropped.
 fn parse(s: &str) -> Option<String> {
     let s: String = s.chars().filter(|c| !matches!(c, '-' | ' ')).map(|c| c.to_ascii_uppercase()).collect();
-    (s.len() == LENGTH && s.chars().all(|c| LETTERS.contains(c))).then_some(s)
+    let fits = s.len() == LENGTH || s.len() == LENGTH + PLATE;
+    (fits && s.chars().all(|c| LETTERS.contains(c))).then(|| s[..LENGTH].to_owned())
 }
 
 /// What the ends of one connection send to prove that they know the code.
@@ -149,7 +152,8 @@ mod tests {
     #[test]
     fn codes() {
         assert_eq!(parse(" abcd-2345").unwrap(), "ABCD2345");
-        for bad in ["", "ABCD-234", "ABCD-23456", "ABCD-2340", "ABCD_2345", "ABCD-234I", "ÀBCD-2345"] {
+        assert_eq!(parse("abcd-2345-r4fw").unwrap(), "ABCD2345"); // the end is for a relay
+        for bad in ["", "ABCD-234", "ABCD-23456", "ABCD-2345-R4", "ABCD-2345-R4444", "ABCD-2340", "ABCD_2345", "ABCD-234I", "ÀBCD-2345"] {
             assert!(parse(bad).is_none(), "{bad}");
         }
     }

@@ -8,7 +8,7 @@ axs is a new remote shell for people and agents. What you type appears at once, 
 
 This is a recording of both programs on one emulated link: about 120 ms there and back, 5% of packets lost, and no network from second 10 to second 16. axs is back 0.34 s after the network, and ssh 4.9 s after it. We made nine recordings with version 0.2.0 and kept the one where ssh took its median time. You can [make your own](#measurements).
 
-> **This is a prototype, and nobody outside the project has audited it.** The encryption is standard TLS 1.3 and QUIC, but everything around it is new. Run it on a private network, next to ssh.
+> **This is a prototype, and nobody outside the project has audited it.** The encryption is standard TLS 1.3 and QUIC, but everything around it is new. Keep ssh next to it, and do not use it yet for machines that matter most.
 
 ## Install
 
@@ -44,17 +44,17 @@ sudo dnf install axs
 On the machine that you want to reach:
 
 ```sh
-axs pair                  # starts the server and shows a code, such as K7QM-2XPD
+axs pair                  # starts the server and shows a code, such as K7QM-2XPD-R4FW
 ```
 
 On the one you sit at:
 
 ```sh
-axs pair K7QM-2XPD        # finds the machine, and from then on
+axs pair K7QM-2XPD-R4FW   # finds the machine, and from then on
 axs robot                 # opens a terminal on it
 ```
 
-That is all. There are no keys to copy and no unknown key to accept, because the code proves both sides to each other. It works once, for ten minutes. If the machines are not on one network or tailnet, name the other one: `axs pair robot.example.com K7QM-2XPD`. Port 7422 has to be open there, for UDP and TCP.
+That is all. There are no keys to copy and no unknown key to accept, because the code proves both sides to each other. It works once, for ten minutes, and the two machines can be [on different networks](#from-anywhere).
 
 To give somebody less than everything, say so when you make the code:
 
@@ -68,7 +68,28 @@ If you can already reach the machine with ssh, one command does both sides:
 axs up you@robot
 ```
 
-It copies the program over ssh, starts it as a user service without root, and exchanges keys inside the ssh connection. If port 7422 is closed, axs travels inside ssh instead.
+It copies the program over ssh, starts it as a user service without root, and exchanges keys inside the ssh connection. If port 7422 is closed, axs travels inside ssh instead. You do not have to remember this command: `axs you@robot` offers to do it when it does not know the machine yet.
+
+## From anywhere
+
+After `axs pair`, the machine can be reached from any network, and no port has to be open. This is how:
+
+- The machine connects out to a **relay**, which knows it by its public key. The last four letters of the code tell your side which machine that is.
+- The relay introduces the two, and passes their packets on. It cannot read them, change them, or pose as either side, because your connection runs inside, encrypted from end to end.
+- Meanwhile both look for a direct way past the relay. Two ordinary home routers allow one, and then the relay is out of the picture. Some office and phone networks do not. `axs info robot` says which way a connection takes.
+
+At home or on your tailnet, axs connects directly and does not ask the relay.
+
+The usual relay is `relay.lab86.io`. It learns the public keys of machines, network addresses, and when and how much is sent. It passes on up to 50 Mbit/s for one connection, and comes without any promise. Only machines where somebody ran `axs pair` or `axs relay on` connect to it.
+
+```sh
+axs pair --local          # a code for your own networks. The relay hears nothing of it
+axs relay                 # is this machine reachable from anywhere?
+axs relay off             # not anymore
+axs relay serve           # run one yourself, on a machine with a public address
+```
+
+`axs relay serve` prints its address. Use it with `axs relay on axs://…@relay.example.com:443` on the machines you want to reach. [packaging/relay](packaging/relay) has a systemd unit for it.
 
 ## Tailscale
 
@@ -94,7 +115,7 @@ axs                  # type a few letters, press Enter, and you are on the machi
 axs find             # the same list as text, or as JSON with --json
 ```
 
-The last list appears at once, and the new one takes about half a second.
+The last list appears at once, and the new one usually takes about half a second.
 
 The list has your saved machines, your tailnet and the local network. It says which ones are ready, which run axs but do not let you in, and which have no axs yet. For those last ones, the search offers to set it up.
 
@@ -214,7 +235,7 @@ One command cannot take less than one round trip, and axs needs exactly one.
 
 - **A replacement for mosh's ideas.** Mosh showed in 2012 how to sync a screen and predict typing. It also uses less data. axs adds scrollback, images, commands, files, port forwarding, TCP when UDP is blocked, and Windows.
 - **Compatible with ssh.** There is no agent forwarding and no `authorized_keys`. Each server runs as one user.
-- **A VPN.** axs connects straight to the machine, encrypted, and needs no tunnel for that. It does not find a way through a router. Tailscale does, and the two work well together.
+- **A VPN.** axs connects straight to the machine, encrypted, and needs no tunnel for that. Tailscale joins whole networks. axs reaches one machine at a time, and the two work well together.
 - **Finished.** The tests run on real Windows, but nobody has used the Windows version for daily work yet.
 
 ## Develop
@@ -223,7 +244,7 @@ One command cannot take less than one round trip, and axs needs exactly one.
 go test ./...
 python3 conformance/decode.py     # a second decoder, checked against test vectors
 cargo test --manifest-path rust/Cargo.toml
-scripts/build.sh 0.4.0            # all six builds in dist/
+scripts/build.sh 0.5.0            # all six builds in dist/
 ```
 
 axs is written in Go. [axs-client](rust) is a client library for Rust programs.

@@ -18,30 +18,40 @@ import (
 const (
 	codeLetters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" // 32, without the ones that look alike
 	codeLen     = 8
+
+	// A plate is what a relay calls a machine that waits for a code. It follows
+	// the code. Whoever guesses one could only make the code useless, but even
+	// that should be hard.
+	PlateLen = 4
 )
 
-// NewCode returns a fresh code, written for people as XXXX-XXXX.
-func NewCode() string {
-	var b [codeLen]byte
-	rand.Read(b[:])
+func letters(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
 	for i := range b {
 		b[i] = codeLetters[b[i]%32]
 	}
-	return string(b[:4]) + "-" + string(b[4:])
+	return string(b)
 }
 
-// ParseCode reads a code as people type it. It returns "" if s is not one.
-func ParseCode(s string) string {
+// NewCode returns a fresh code, written for people as XXXX-XXXX.
+func NewCode() string { s := letters(codeLen); return s[:4] + "-" + s[4:] }
+
+func NewPlate() string { return letters(PlateLen) }
+
+// ParseCode reads a code as people type it. It returns "" if s is not one. If
+// the code is good beyond the local network, a plate comes after it.
+func ParseCode(s string) (code, plate string) {
 	s = strings.Map(func(r rune) rune {
 		if r == '-' || r == ' ' {
 			return -1
 		}
 		return r
 	}, strings.ToUpper(s))
-	if len(s) != codeLen || strings.Trim(s, codeLetters) != "" {
-		return ""
+	if strings.Trim(s, codeLetters) != "" || len(s) != codeLen && len(s) != codeLen+PlateLen {
+		return "", ""
 	}
-	return s
+	return s[:codeLen], s[codeLen:]
 }
 
 // Pairing holds what one connection needs to prove that both ends know a code.

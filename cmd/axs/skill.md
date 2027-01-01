@@ -14,6 +14,8 @@ connection, a closed laptop or a cancelled call never kills them.
 
 Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean that the owner has to set something up. Tell them, and do not try to change it yourself. The simplest way for them is `axs pair` on that machine.
 
+`offline` means that the machine is switched off or has no network. Try again later.
+
 ## Run a command
 
     axs exec HOST -- git -C /srv/app status --short

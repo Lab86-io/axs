@@ -21,6 +21,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/relay"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -28,36 +29,39 @@ type Client struct {
 	RetryFor    time.Duration // how long to keep retrying one request
 	ReattachFor time.Duration // how long a live stream keeps trying to resume
 	Grant       string
-	Via         []string // command whose stdio reaches the host, such as ssh
-	NoTCP       bool     // never fall back from UDP
-	NoJoin      bool     // never ask to be let in
+	Via         []string      // command whose stdio reaches the host, such as ssh
+	NoTCP       bool          // never fall back from UDP
+	NoJoin      bool          // never ask to be let in
+	Relay       ident.Address // passes the connection on when there is no other way
 	OnReconnect func()
 
-	id    *ident.Identity
-	host  ident.Address
-	cache *fileCache
+	id       *ident.Identity
+	host     ident.Address // without an Addr, only the relay knows where it is
+	sessions string
+	cache    *fileCache
 
-	mu      sync.Mutex // held while dialling, so callers share one attempt
-	conn    link.Conn
-	tcpTill time.Time // UDP did not work recently
-	joined  bool      // asked to be let in once already
+	mu     sync.Mutex // held while dialling, so callers share one attempt
+	conn   link.Conn
+	marks  map[string]time.Time // what dialling found out lately; see mark
+	homeAt time.Time            // when the host was last seen on this network while the relay was in use
+	fresh  bool                 // dial without early data, so that only an answer counts
+	stayed time.Time            // when goHome last got no answer
+	joined bool                 // asked to be let in once already
 
 	unpinned bool // pairing: the host key is not known yet
 }
 
-const (
-	hedgeAfter = 900 * time.Millisecond // silence on UDP before TCP is tried too
-	tcpMemory  = 10 * time.Minute
-	dialLimit  = 8 * time.Second
-)
-
 func New(id *ident.Identity, host ident.Address, sessions string) *Client {
-	c := &Client{RetryFor: 10 * time.Second, ReattachFor: 5 * time.Minute, id: id, host: host}
+	c := &Client{RetryFor: 10 * time.Second, ReattachFor: 5 * time.Minute, id: id, host: host, sessions: sessions, marks: map[string]time.Time{}}
 	if sessions != "" {
-		h := sha256.Sum256([]byte(host.Key + "\x00" + id.Pub))
-		c.cache = &fileCache{path: filepath.Join(sessions, hex.EncodeToString(h[:12]))}
+		c.cache = cacheFor(sessions, host.Key+"\x00"+id.Pub)
 	}
 	return c
+}
+
+func cacheFor(sessions, what string) *fileCache {
+	h := sha256.Sum256([]byte(what))
+	return &fileCache{path: filepath.Join(sessions, hex.EncodeToString(h[:12]))}
 }
 
 func NewID() string {
@@ -135,145 +139,10 @@ func (c *Client) tls(quic bool) *tls.Config {
 	if c.unpinned {
 		return ident.PairTLS(c.id)
 	}
-	if quic && c.cache != nil {
+	if quic && c.cache != nil && !c.fresh {
 		return ident.ClientTLS(c.id, c.host.Key, c.cache)
 	}
 	return ident.ClientTLS(c.id, c.host.Key, nil)
-}
-
-// tcpMark remembers across processes that UDP is blocked on the way to a host.
-func (c *Client) tcpMark() string {
-	if c.cache == nil {
-		return ""
-	}
-	return c.cache.path + ".tcp"
-}
-
-func (c *Client) prefersTCP() bool {
-	if time.Now().Before(c.tcpTill) {
-		return true
-	}
-	st, err := os.Stat(c.tcpMark())
-	return err == nil && time.Since(st.ModTime()) < tcpMemory
-}
-
-func (c *Client) preferTCP() {
-	c.tcpTill = time.Now().Add(tcpMemory)
-	if m := c.tcpMark(); m != "" {
-		os.MkdirAll(filepath.Dir(m), 0o700)
-		os.WriteFile(m, nil, 0o600)
-	}
-}
-
-// dial tries UDP first and adds TCP when UDP stays silent. Needs c.mu.
-func (c *Client) dial(parent context.Context) (link.Conn, error) {
-	ctx, cancel := context.WithTimeout(parent, dialLimit)
-	if len(c.Via) > 0 || !c.NoTCP && c.prefersTCP() {
-		conn, err := link.DialTCP(ctx, c.host.Addr, c.Via, c.tls(false))
-		cancel()
-		if err == nil || len(c.Via) > 0 || final(parent, err) != nil {
-			return conn, err
-		}
-		ctx, cancel = context.WithTimeout(parent, dialLimit)
-	}
-	type result struct {
-		conn link.Conn
-		err  error
-	}
-	uc, tc := make(chan result, 1), make(chan result, 1)
-	go func() { conn, err := link.DialQUIC(ctx, c.host.Addr, c.tls(true)); uc <- result{conn, err} }()
-	tcp := func() { conn, err := link.DialTCP(ctx, c.host.Addr, nil, c.tls(false)); tc <- result{conn, err} }
-	left := 1
-	// Whatever is still dialling when we return must not leak.
-	reap := func(ch chan result) {
-		if r := <-ch; r.conn != nil {
-			r.conn.CloseWithError(0, "")
-		}
-	}
-	var hedge <-chan time.Time
-	if !c.NoTCP {
-		hedge = time.After(hedgeAfter)
-	}
-	var first error
-	for {
-		select {
-		case r := <-uc:
-			if r.err == nil {
-				select {
-				case <-r.conn.HandshakeComplete():
-					cancel()
-				default: // early data went out, but nobody has answered yet
-					go c.watch(r.conn, cancel)
-				}
-				if left == 2 {
-					go reap(tc)
-				}
-				return r.conn, nil
-			}
-			first, left = r.err, left-1
-			if hedge != nil && left == 0 && final(ctx, r.err) == nil {
-				hedge, left = nil, 1
-				go tcp()
-			}
-		case <-hedge:
-			hedge, left = nil, left+1
-			go tcp()
-		case r := <-tc:
-			if r.err == nil {
-				if left == 2 {
-					go reap(uc)
-				}
-				cancel()
-				c.preferTCP()
-				return r.conn, nil
-			}
-			if left--; first == nil {
-				first = r.err
-			}
-		}
-		if left == 0 {
-			cancel()
-			return nil, first
-		}
-	}
-}
-
-// watch replaces an unconfirmed UDP connection with TCP if the host only answers
-// there. Requests in flight fail and are sent again under the same ids.
-func (c *Client) watch(conn link.Conn, cancel func()) {
-	defer cancel()
-	if c.NoTCP {
-		<-conn.HandshakeComplete()
-		return
-	}
-	select {
-	case <-conn.HandshakeComplete():
-		return
-	case <-conn.Context().Done():
-		return
-	case <-time.After(hedgeAfter):
-	}
-	ctx, stop := context.WithTimeout(context.Background(), dialLimit)
-	defer stop()
-	tc, err := link.DialTCP(ctx, c.host.Addr, nil, c.tls(false))
-	if err != nil {
-		return
-	}
-	select {
-	case <-conn.HandshakeComplete():
-		tc.CloseWithError(0, "")
-		return
-	default:
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.conn != conn {
-		tc.CloseWithError(0, "")
-		return
-	}
-	c.preferTCP()
-	c.conn = tc
-	conn.CloseWithError(0, "")
 }
 
 func (c *Client) closeLocked() {
@@ -412,11 +281,16 @@ func (a *tries) settle(err error, op, job string) error {
 	return &e
 }
 
+// offlineFor is how long a machine gets to come back to its relay, which takes a
+// moment when its network changes.
+const offlineFor = 3 * time.Second
+
 // retry runs try until it succeeds, the server answers with an error, or the
 // host was out of reach for too long. try must be safe to repeat, which same-id
 // requests are.
 func (c *Client) retry(ctx context.Context, a *tries, try func() (link.Conn, error)) error {
 	var deadline time.Time
+	start := time.Now()
 	for n := 0; ; n++ {
 		a.sent = false
 		began := time.Now()
@@ -427,6 +301,9 @@ func (c *Client) retry(ctx context.Context, a *tries, try func() (link.Conn, err
 		stop := final(ctx, err)
 		var we *wire.Error
 		again := false
+		if c.goHome(ctx, conn, err) {
+			continue
+		}
 		if errors.As(err, &we) && we.Code == "join" && c.mayJoin() && c.Join(ctx) == nil {
 			continue
 		}
@@ -444,7 +321,7 @@ func (c *Client) retry(ctx context.Context, a *tries, try func() (link.Conn, err
 		if deadline.IsZero() || a.sent && time.Since(began) > c.RetryFor && answered(conn) {
 			n, deadline = 0, time.Now().Add(c.RetryFor)
 		}
-		if time.Now().After(deadline) {
+		if time.Now().After(deadline) || errors.Is(err, relay.ErrOffline) && time.Since(start) > offlineFor {
 			return err
 		}
 		if !again {
@@ -475,6 +352,8 @@ func lost(err error, sent bool, retry, job string) error {
 	e := &wire.Error{Code: "unreachable", Message: err.Error(), Executed: wire.ExecNo, Retry: retry}
 	if sent {
 		e.Code, e.Executed, e.Job = "connection_lost", wire.ExecUnknown, job
+	} else if errors.Is(err, relay.ErrOffline) {
+		e.Code = "offline"
 	}
 	return e
 }

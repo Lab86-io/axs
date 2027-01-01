@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	xterm "golang.org/x/term"
+
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
@@ -80,11 +82,7 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 		die(errors.New("the host name may not start with -"))
 	}
 	if *name == "" {
-		_, h, ok := strings.Cut(target, "@")
-		if !ok {
-			h = target
-		}
-		*name = h
+		*name = sshTarget(target)
 	}
 	ssh := append(append([]string{"ssh"}, a.rest...), target)
 	say := func(f string, v ...any) { fmt.Fprintf(os.Stderr, f+"\n", v...) }
@@ -156,6 +154,12 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	addr.Addr = net.JoinHostPort(at, strconv.Itoa(*port))
 
 	h := hostEntry{Addr: addr.String(), SSH: ssh[1:]}
+	if saved, err := loadHosts(); err == nil {
+		old := saved[*name]
+		if a, err := ident.ParseAddress(old.Addr); err == nil && a.Key == addr.Key {
+			h.Relay, h.Trust = old.Relay, old.Trust
+		}
+	}
 	try := func(h hostEntry, limit time.Duration) (time.Duration, string, error) {
 		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
@@ -172,7 +176,9 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 	}
 	var proto string
 	if !*viaSSH {
-		_, proto, err = try(h, 6*time.Second)
+		direct := h
+		direct.Relay = ""
+		_, proto, err = try(direct, 6*time.Second)
 	}
 	if *viaSSH || err != nil {
 		if err != nil {
@@ -193,7 +199,59 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 		die(err)
 	}
 	say("Ready over %s. A new connection and one request took %d ms.", map[string]string{"quic": "QUIC", "tcp": "TCP", "ssh": "ssh"}[proto], took.Milliseconds())
+	if offering { // the command that asked for the machine goes on now
+		return
+	}
 	say("\n  axs %s              open a terminal\n  axs %s uptime       run a command\n  axs race %s         compare with ssh", *name, *name, *name)
+}
+
+var sshName = regexp.MustCompile(`^([A-Za-z0-9_][\w.+-]*@)?[A-Za-z0-9_\[:][\w.:%\]-]*$`)
+
+// offer sets a machine up that axs does not know but ssh can reach, if the
+// person at the terminal agrees. why is the error that they would see otherwise.
+func offer(ctx context.Context, name string, why error) bool {
+	var we *wire.Error
+	if !errors.As(why, &we) || !xterm.IsTerminal(int(os.Stdin.Fd())) || !xterm.IsTerminal(int(os.Stderr.Fd())) {
+		return false
+	}
+	question := "There is no axs on %s yet. Set it up over ssh?"
+	switch we.Code {
+	case "unknown_host", "no_server":
+	case "unauthorized":
+		question = "%s runs axs but does not let this machine in. Change that over ssh?"
+	default:
+		return false
+	}
+	if !sshReaches(ctx, name) || !agreed(fmt.Sprintf(question, name)) {
+		return false
+	}
+	cmdUp(ctx, flag.NewFlagSet("up", flag.ContinueOnError), []string{name})
+	return true
+}
+
+// sshReaches reports whether ssh can probably connect to a name. It does not log
+// in.
+func sshReaches(ctx context.Context, name string) bool {
+	if !sshName.MatchString(name) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c := sshConfig(ctx, []string{"ssh", name})
+	if c["hostname"] == "" {
+		return false
+	}
+	for _, k := range []string{"proxyjump", "proxycommand"} {
+		if v := c[k]; v != "" && v != "none" {
+			return true // someone wrote this down for that name, so it means something
+		}
+	}
+	var d net.Dialer
+	nc, err := d.DialContext(ctx, "tcp", net.JoinHostPort(c["hostname"], c["port"]))
+	if err == nil {
+		nc.Close()
+	}
+	return err == nil
 }
 
 // overTailscale reports whether a host name leads to a Tailscale address.
@@ -210,18 +268,23 @@ func overTailscale(host string) bool {
 	return true
 }
 
-func sshHostname(ctx context.Context, ssh []string) string {
+// sshConfig asks ssh what it would do.
+func sshConfig(ctx context.Context, ssh []string) map[string]string {
 	out, _ := exec.CommandContext(ctx, ssh[0], append([]string{"-G"}, ssh[1:]...)...).Output()
+	c := map[string]string{}
 	for _, l := range strings.Split(string(out), "\n") {
-		if h, ok := strings.CutPrefix(strings.TrimSpace(l), "hostname "); ok {
-			return h
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), " "); ok && c[k] == "" {
+			c[k] = v
 		}
 	}
-	t := ssh[len(ssh)-1]
-	if _, h, ok := strings.Cut(t, "@"); ok {
+	return c
+}
+
+func sshHostname(ctx context.Context, ssh []string) string {
+	if h := sshConfig(ctx, ssh)["hostname"]; h != "" {
 		return h
 	}
-	return t
+	return sshTarget(ssh[len(ssh)-1])
 }
 
 // binaryFor finds axs for another system: this program itself, a folder of

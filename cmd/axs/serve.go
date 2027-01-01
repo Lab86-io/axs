@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -46,6 +47,10 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	saveFile(pidPath(), os.Getpid())
+	var where atomic.Value
+	s.Where = func() string { at, _ := where.Load().(string); return nearAddress(at) } // a laptop moves
+	relayed := make(chan struct{})
+	go func() { defer close(relayed); s.ServeRelay(ctx) }()
 	port, onTailnet := tailscalePort(*listen)
 	for err == nil && ctx.Err() == nil {
 		at, serving, done := *listen, ctx, func() {}
@@ -58,17 +63,20 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 			serving, done = context.WithCancel(ctx)
 			go func() { waitForLoss(serving, ip); done() }()
 		}
-		err = serveAt(serving, s, at, !*noTCP)
+		err = serveAt(serving, s, at, !*noTCP, func(at string) { where.Store(at) })
 		done()
 	}
+	stopped := ctx.Err() != nil
+	stop()
+	<-relayed
 	s.Close()
-	if err != nil && ctx.Err() == nil {
+	if err != nil && !stopped {
 		die(err)
 	}
 }
 
 // serveAt answers at one address until ctx ends.
-func serveAt(ctx context.Context, s *server.Server, at string, tcp bool) error {
+func serveAt(ctx context.Context, s *server.Server, at string, tcp bool, open func(string)) error {
 	pc, err := net.ListenPacket("udp", at)
 	if err != nil {
 		return err
@@ -86,6 +94,7 @@ func serveAt(ctx context.Context, s *server.Server, at string, tcp bool) error {
 	}
 	saveFile(filepath.Join(stateDir(), "listen.json"), pc.LocalAddr().String())
 	fmt.Println(address(s.Key(), pc.LocalAddr().String()))
+	open(pc.LocalAddr().String())
 	return s.Serve(ctx, pc, tl)
 }
 

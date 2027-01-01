@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,7 +43,7 @@ func newMachine(t *testing.T) machineAt {
 
 func (m machineAt) cmd(in string, arg ...string) *exec.Cmd {
 	c := exec.Command(os.Args[0], arg...)
-	c.Env = append(os.Environ(), "AXS_TEST_MAIN=1", "AXS_HOME="+m.home, "AXS_AGENT=")
+	c.Env = append(os.Environ(), "AXS_TEST_MAIN=1", "AXS_HOME="+m.home, "AXS_AGENT=", "AXS_RELAY=off")
 	c.Env = append(c.Env, m.env...)
 	c.Stdin = strings.NewReader(in)
 	return c
@@ -94,7 +95,22 @@ func (m machineAt) serve() string {
 // knows m by.
 func (m machineAt) pair(b machineAt, at string, limits ...string) string {
 	m.t.Helper()
-	show := m.cmd("", append([]string{"pair", "--name", "guest"}, limits...)...)
+	code, done := m.showCode(limits...)
+	b.must("pair", at, strings.ToLower(code), "--name", "there")
+	done()
+	return "there"
+}
+
+// showCode runs axs pair. done checks that the code was used.
+func (m machineAt) showCode(arg ...string) (code string, done func()) {
+	m.t.Helper()
+	code, done, _ = m.showCodeIn(arg...)
+	return code, done
+}
+
+func (m machineAt) showCodeIn(arg ...string) (code string, done func(), p *os.Process) {
+	m.t.Helper()
+	show := m.cmd("", append([]string{"pair", "--name", "guest"}, arg...)...)
 	out, err := show.StdoutPipe()
 	if err != nil {
 		m.t.Fatal(err)
@@ -102,21 +118,22 @@ func (m machineAt) pair(b machineAt, at string, limits ...string) string {
 	if err := show.Start(); err != nil {
 		m.t.Fatal(err)
 	}
+	m.t.Cleanup(func() { show.Process.Kill() })
 	r := bufio.NewReader(out)
-	code := ""
 	for code == "" {
 		l, err := r.ReadString('\n')
 		if err != nil {
 			m.t.Fatal("axs pair showed no code: ", err)
 		}
-		code = regexp.MustCompile(`[2-9A-Z]{4}-[2-9A-Z]{4}`).FindString(l)
+		code = regexp.MustCompile(`[2-9A-Z]{4}-[2-9A-Z]{4}(-[2-9A-Z]{4})?`).FindString(l)
 	}
-	b.must("pair", at, strings.ToLower(code), "--name", "there")
-	rest, _ := io.ReadAll(r)
-	if err := show.Wait(); err != nil || !strings.Contains(string(rest), "guest can now connect") {
-		m.t.Fatalf("%v: %s", err, rest)
-	}
-	return "there"
+	return code, func() {
+		m.t.Helper()
+		rest, _ := io.ReadAll(r)
+		if err := show.Wait(); err != nil || !strings.Contains(string(rest), "guest can now connect") {
+			m.t.Fatalf("%v: %s", err, rest)
+		}
+	}, show.Process
 }
 
 func TestPairThenUse(t *testing.T) {
@@ -442,7 +459,7 @@ func TestRefusalIsQuick(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := l.Addr().String()
-	open, stop := patient(context.Background(), at, false)
+	open, stop := patient(context.Background(), at, patience)
 	defer stop()
 	select {
 	case <-open.Done():
@@ -454,11 +471,76 @@ func TestRefusalIsQuick(t *testing.T) {
 		return // Windows tries a refused port again for two seconds
 	}
 	t0 := time.Now()
-	ctx, stop := patient(context.Background(), at, false)
+	ctx, stop := patient(context.Background(), at, patience)
 	defer stop()
 	<-ctx.Done()
 	if d := time.Since(t0); d > time.Second || context.Cause(ctx) != errRefused {
 		t.Errorf("%v after %v", context.Cause(ctx), d)
+	}
+}
+
+// After a quiet time, Tailscale can take seconds to reach a machine. One that
+// was ready last time gets them.
+func TestSlowToAnswer(t *testing.T) {
+	t.Parallel()
+	a, b := newMachine(t), newMachine(t)
+	at := a.serve()
+	a.must("authorize", strings.TrimSpace(b.must("id")))
+	tl, err := net.Listen("tcp", "127.0.0.1:0") // connects and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tl.Close()
+	near, err := net.ListenPacket("udp", tl.Addr().String())
+	if err != nil {
+		t.Skip("port taken")
+	}
+	defer near.Close()
+	far, err := net.Dial("udp", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer far.Close()
+	var awake atomic.Int64 // when packets start to get through
+	var peer atomic.Value
+	go func() {
+		b := make([]byte, 2048)
+		for {
+			n, from, err := near.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			if peer.Store(from); time.Now().UnixNano() > awake.Load() {
+				far.Write(b[:n])
+			}
+		}
+	}()
+	go func() {
+		b := make([]byte, 2048)
+		for {
+			n, err := far.Read(b)
+			if err != nil {
+				return
+			}
+			near.WriteTo(b[:n], peer.Load().(net.Addr))
+		}
+	}()
+	key, _, _ := strings.Cut(strings.TrimSpace(a.must("address")), "@")
+	b.must("host", "add", "sleepy", key+"@"+tl.Addr().String())
+	state := func(asleep time.Duration) string {
+		awake.Store(time.Now().Add(asleep).UnixNano())
+		out, _, _ := b.axs("", "find", "sleepy", "--json")
+		var m machine
+		if err := json.Unmarshal([]byte(out), &m); err != nil {
+			t.Fatalf("%v: %q", err, out)
+		}
+		return m.State
+	}
+	if s := state(0); s != ready {
+		t.Fatal("awake, but", s)
+	}
+	if s := state(2500 * time.Millisecond); s != ready {
+		t.Error("slow to answer, and called", s)
 	}
 }
 

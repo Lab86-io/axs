@@ -21,6 +21,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/relay"
 	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/term"
 	"github.com/Lab86-io/axs/internal/wire"
@@ -30,14 +31,15 @@ import (
 type machine struct {
 	Name     string  `json:"name"`
 	State    string  `json:"state"`
-	Where    string  `json:"where"` // tailscale, network, ssh or saved
+	Where    string  `json:"where"` // tailscale, network, relay, ssh or saved
 	Addr     string  `json:"address,omitempty"`
 	OS       string  `json:"os,omitempty"`
 	Software string  `json:"software,omitempty"`
 	MS       float64 `json:"ms,omitempty"` // time for one request
 	Seen     string  `json:"seen,omitempty"`
 
-	was string // its state in the last search, while this one has not reached it
+	was   string      // its state in the last search, while this one has not reached it
+	reach *wire.Reach // what it says about itself, if it did
 }
 
 const (
@@ -76,6 +78,7 @@ func search(ctx context.Context, update func(machine)) error {
 	}
 	var mu sync.Mutex
 	put := func(m machine) { mu.Lock(); defer mu.Unlock(); update(m) }
+	last := lastSeen()
 	names := map[string]string{} // host key to saved name
 	if id, err := os.Stat(filepath.Join(stateDir(), "host_key")); err == nil && !id.IsDir() {
 		if own, err := ident.LoadOrCreate(filepath.Join(stateDir(), "host_key")); err == nil {
@@ -94,6 +97,9 @@ func search(ctx context.Context, update func(machine)) error {
 			continue
 		}
 		t := target{machine{Name: n, State: checking, Where: "saved", Addr: addr.Addr}, addr, h}
+		if addr.Addr == "" {
+			t.m.Where = "relay"
+		}
 		host, _, _ := net.SplitHostPort(addr.Addr)
 		if ip, err := netip.ParseAddr(host); len(h.Via) > 0 {
 			t.m.Where = "ssh"
@@ -110,24 +116,44 @@ func search(ctx context.Context, update func(machine)) error {
 	var wg sync.WaitGroup
 	silents := map[string]target{} // by key; guarded by mu
 	moved := map[string]string{}   // key to the address it answers at now; guarded by mu
+	told := map[string]machine{}   // by saved name; guarded by mu
 	devices := make(chan struct{}) // closed once net is known
 	var tn *tailnet.Net
 	for _, t := range known {
 		wg.Go(func() {
-			ctx, cancel := patient(ctx, t.addr.Addr, len(t.h.Via) > 0)
+			relayed := t.h.relay().Key != ""
+			at, limit := t.addr.Addr, longPatience
+			if relayed { // what one address says does not settle it
+				at = ""
+			} else if len(t.h.Via) > 0 {
+				at, limit = "", searchLimit
+			}
+			ctx, cancel := patient(ctx, at, limit)
 			defer cancel()
 			var away atomic.Pointer[tailnet.Device]
-			go func() { // Tailscale knows at once that a machine is off
-				select {
-				case <-devices:
-				case <-ctx.Done():
-					return
-				}
-				host, _, _ := net.SplitHostPort(t.addr.Addr)
-				if tn != nil {
-					if d := tn.Named(host); d != nil && !d.Online {
-						away.Store(d)
-						cancel()
+			go func() {
+				up := at == "" || last[t.m.Name].was == ready
+				short, known := time.After(patience), devices
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-short:
+						if short = nil; !up {
+							cancel()
+						}
+					case <-known: // Tailscale knows at once that a machine is off
+						known = nil
+						host, _, _ := net.SplitHostPort(at)
+						if tn == nil || at == "" {
+							continue
+						}
+						if d := tn.Named(host); d != nil && !d.Online {
+							away.Store(d)
+							cancel()
+						} else if d != nil {
+							up = true
+						}
 					}
 				}
 			}()
@@ -137,9 +163,13 @@ func search(ctx context.Context, update func(machine)) error {
 				put(m)
 				return
 			}
-			if m.State == silent {
+			if m.State == silent || m.State == offline {
 				mu.Lock()
 				silents[t.addr.Key] = t
+				mu.Unlock()
+			} else if m.reach != nil {
+				mu.Lock()
+				told[t.m.Name] = m
 				mu.Unlock()
 			}
 			put(m)
@@ -202,7 +232,11 @@ func search(ctx context.Context, update func(machine)) error {
 			put(m)
 			wg.Go(func() {
 				p := netip.AddrPortFrom(d.Addrs[0], wire.DefaultPort)
-				ctx, cancel := patient(ctx, p.String(), false)
+				limit := patience
+				if was := last[d.Name].was; was == ready || was == stranger {
+					limit = longPatience
+				}
+				ctx, cancel := patient(ctx, p.String(), limit)
 				defer cancel()
 				answered := false
 				link.Who(ctx, []netip.AddrPort{p}, nil, func(h link.Here) { answered = true; heard(m, h, true) })
@@ -224,6 +258,13 @@ func search(ctx context.Context, update func(machine)) error {
 		})
 	})
 	wg.Wait()
+	for n, m := range told {
+		h, r, far := saved[n], *m.reach, m.Where == "relay"
+		if a, err := ident.ParseAddress(h.Addr); err == nil && far && moved[a.Key] != "" {
+			r.At = moved[a.Key] // it was seen there just now
+		}
+		updateHost(n, h, learnReach(h, r, far))
+	}
 	// A saved machine that got a new address still has its key, so it is safe
 	// to follow it.
 	for key, t := range silents {
@@ -245,14 +286,14 @@ func search(ctx context.Context, update func(machine)) error {
 var errRefused = errors.New("nothing listens there")
 
 // patient gives a machine time to answer. A refused connection says at once
-// what silence says late.
-func patient(ctx context.Context, addr string, via bool) (context.Context, context.CancelFunc) {
-	if via { // a command reaches it, in its own time
-		return context.WithCancel(ctx)
-	}
-	ctx, stop := context.WithTimeout(ctx, patience)
+// what silence says late, if there is an address to ask.
+func patient(ctx context.Context, addr string, limit time.Duration) (context.Context, context.CancelFunc) {
+	ctx, stop := context.WithTimeout(ctx, limit)
 	ctx, cancel := context.WithCancelCause(ctx)
 	go func() {
+		if addr == "" {
+			return
+		}
 		t := time.Now()
 		var d net.Dialer
 		nc, err := d.DialContext(ctx, "tcp", addr)
@@ -278,6 +319,9 @@ func refused(err error) bool {
 func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) machine {
 	c := dialEntry(addr, h)
 	c.NoJoin = true // looking around must not change anything
+	if h.relay().Key != "" {
+		c.RetryFor = 0 // one attempt goes every way there is
+	}
 	defer c.Close()
 	var i wire.Info
 	t0 := time.Now()
@@ -286,6 +330,10 @@ func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) mach
 	switch {
 	case err == nil:
 		m.State, m.Software, m.MS = ready, i.Version, float64(time.Since(t0).Microseconds())/1000
+		m.reach = &i.Reach
+		if conn := c.Conn(); conn != nil && relay.Route(conn) != "" {
+			m.Where = "relay"
+		}
 		if m.OS = i.OS; m.OS == "darwin" { // as Tailscale calls it
 			m.OS = "macOS"
 		}
@@ -293,6 +341,8 @@ func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) mach
 		m.State = ready
 	case errors.As(err, &we) && we.Code == "unauthorized":
 		m.State = stranger
+	case errors.As(err, &we) && we.Code == "offline":
+		m.State = offline
 	default:
 		m.State = silent
 	}
@@ -430,7 +480,7 @@ func (m machine) matches(text string) bool {
 
 // where is how the machine is reached, in words.
 func (m machine) where() string {
-	return map[string]string{"tailscale": "Tailscale", "network": "local network", "ssh": "through ssh", "saved": m.Addr}[m.Where]
+	return map[string]string{"tailscale": "Tailscale", "network": "local network", "relay": "through the relay", "ssh": "through ssh", "saved": m.Addr}[m.Where]
 }
 
 func (m machine) detail() string {
@@ -455,9 +505,13 @@ func (m machine) target() string {
 }
 
 const (
-	searchLimit = 2500 * time.Millisecond
+	searchLimit = 5 * time.Second
 	patience    = 1500 * time.Millisecond // for one machine that says nothing
 	nearbyLimit = 400 * time.Millisecond  // for answers from the local network
+
+	// A machine that is probably up gets longer. After a quiet time, Tailscale
+	// can need seconds to find the way to it again.
+	longPatience = 4 * time.Second
 )
 
 // The last search is kept, so that the next one has something to show at once.

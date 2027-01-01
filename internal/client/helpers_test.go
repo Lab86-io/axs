@@ -126,8 +126,8 @@ func wantCode(t *testing.T, err error, code string) *wire.Error {
 	return we
 }
 
-// relay is a UDP middlebox that records what the client sends.
-type relay struct {
+// middlebox sits between the two on UDP and records what the client sends.
+type middlebox struct {
 	pc   net.PacketConn
 	mu   sync.Mutex
 	rec  [][]byte
@@ -135,20 +135,20 @@ type relay struct {
 	lag  time.Duration                   // added to what the server sends, under mu
 }
 
-func (r *relay) setLag(d time.Duration) { r.mu.Lock(); defer r.mu.Unlock(); r.lag = d }
+func (r *middlebox) setLag(d time.Duration) { r.mu.Lock(); defer r.mu.Unlock(); r.lag = d }
 
-func (r *relay) lost(from string, up bool) bool {
+func (r *middlebox) lost(from string, up bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.lose != nil && r.lose(from, up)
 }
 
-func newRelay(t *testing.T, dst string) *relay {
+func newMiddlebox(t *testing.T, dst string) *middlebox {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &relay{pc: pc}
+	r := &middlebox{pc: pc}
 	da, _ := net.ResolveUDPAddr("udp", dst)
 	up := map[string]*net.UDPConn{}
 	t.Cleanup(func() { pc.Close() })
