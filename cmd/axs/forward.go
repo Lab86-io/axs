@@ -399,7 +399,9 @@ func sshBlock(exe, name string, addr ident.Address, h hostEntry) string {
 		}
 	}
 	if hn == "" {
-		hn, _, _ = net.SplitHostPort(addr.Addr)
+		if hn, _, _ = net.SplitHostPort(addr.Addr); hn == "" {
+			hn = name
+		}
 	}
 	if alias == "" {
 		alias = hn

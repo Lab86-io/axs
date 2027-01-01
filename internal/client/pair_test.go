@@ -16,9 +16,11 @@ import (
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
+func secret(code string) string { s, _ := ident.ParseCode(code); return s }
+
 func open(t *testing.T, h *host, code string, caps wire.Caps) {
 	t.Helper()
-	p := server.Pairing{Code: ident.ParseCode(code), Expires: time.Now().Add(time.Minute).Unix(), Entry: server.AuthEntry{Caps: caps}}
+	p := server.Pairing{Code: secret(code), Expires: time.Now().Add(time.Minute).Unix(), Entry: server.AuthEntry{Caps: caps}}
 	if err := p.Write(h.state); err != nil {
 		t.Fatal(err)
 	}
@@ -28,19 +30,19 @@ func TestPairing(t *testing.T) {
 	t.Parallel()
 	h := startHost(t)
 	id, code := newID(t), ident.NewCode()
-	pair := func(id *ident.Identity, code string) (ident.Address, string, error) {
-		return Pair(ctxT(t), id, h.addr, ident.ParseCode(code), "laptop.example.com")
+	pair := func(id *ident.Identity, code string) (Paired, error) {
+		return Pair(ctxT(t), id, ident.Address{Addr: h.addr}, ident.Address{}, secret(code), "laptop.example.com")
 	}
-	_, _, err := pair(id, code)
+	_, err := pair(id, code)
 	wantCode(t, err, "not_pairing")
 
 	open(t, h, code, wire.Caps{Ops: []string{"fs.read"}})
 	other := ident.NewCode()
-	_, _, err = pair(id, other)
+	_, err = pair(id, other)
 	wantCode(t, err, "pair_failed")
-	a, name, err := pair(id, code)
-	if err != nil || a.Key != h.key || name == "" {
-		t.Fatal(a, name, err)
+	a, err := pair(id, code)
+	if err != nil || a.Addr.Key != h.key || a.Name == "" {
+		t.Fatal(a, err)
 	}
 	if err := info(t, h.client(id, "")); err != nil {
 		t.Error("the key was not let in:", err)
@@ -50,10 +52,10 @@ func TestPairing(t *testing.T) {
 		t.Errorf("saved %+v %v", f, err)
 	}
 	// The answer may have been lost, so the same key may ask again. Nobody else.
-	if _, _, err := pair(id, code); err != nil {
+	if _, err := pair(id, code); err != nil {
 		t.Error("asking twice:", err)
 	}
-	_, _, err = pair(newID(t), code)
+	_, err = pair(newID(t), code)
 	wantCode(t, err, "not_pairing")
 }
 
@@ -63,10 +65,10 @@ func TestPairingEndsAfterWrongTries(t *testing.T) {
 	code := ident.NewCode()
 	open(t, h, code, wire.Caps{Ops: []string{"*"}})
 	for range 5 {
-		_, _, err := Pair(ctxT(t), newID(t), h.addr, ident.ParseCode(ident.NewCode()), "x")
+		_, err := Pair(ctxT(t), newID(t), ident.Address{Addr: h.addr}, ident.Address{}, secret(ident.NewCode()), "x")
 		wantCode(t, err, "pair_failed")
 	}
-	_, _, err := Pair(ctxT(t), newID(t), h.addr, ident.ParseCode(code), "x")
+	_, err := Pair(ctxT(t), newID(t), ident.Address{Addr: h.addr}, ident.Address{}, secret(code), "x")
 	wantCode(t, err, "not_pairing")
 	if p := server.ReadPairing(h.state); p == nil || !p.Failed {
 		t.Error("the owner is not told")
@@ -74,7 +76,7 @@ func TestPairingEndsAfterWrongTries(t *testing.T) {
 	// A new code starts over.
 	code = ident.NewCode()
 	open(t, h, code, wire.Caps{Ops: []string{"*"}})
-	if _, _, err := Pair(ctxT(t), newID(t), h.addr, ident.ParseCode(code), "x"); err != nil {
+	if _, err := Pair(ctxT(t), newID(t), ident.Address{Addr: h.addr}, ident.Address{}, secret(code), "x"); err != nil {
 		t.Error(err)
 	}
 }
@@ -119,7 +121,7 @@ func TestPairingWithSomeoneInTheMiddle(t *testing.T) {
 	}()
 	c, cancel := context.WithTimeout(ctxT(t), 20*time.Second)
 	defer cancel()
-	_, _, err = Pair(c, newID(t), l.Addr().String(), ident.ParseCode(code), "x")
+	_, err = Pair(c, newID(t), ident.Address{Addr: l.Addr().String()}, ident.Address{}, secret(code), "x")
 	wantCode(t, err, "pair_failed")
 	if f, _ := server.LoadAuth(filepath.Join(h.state, "authorized.json")); len(f.Keys) != 0 {
 		t.Errorf("the host let in %+v", f.Keys)
@@ -150,23 +152,24 @@ func TestPairingWithAnImpostor(t *testing.T) {
 		wire.WriteJSON(st, wire.FEvent, wire.Event{Type: "result", Result: req.Params})
 		st.Close()
 	}()
-	_, _, err = Pair(ctxT(t), newID(t), l.Addr().(*net.TCPAddr).String(), ident.ParseCode(ident.NewCode()), "x")
+	_, err = Pair(ctxT(t), newID(t), ident.Address{Addr: l.Addr().(*net.TCPAddr).String()}, ident.Address{}, secret(ident.NewCode()), "x")
 	wantCode(t, err, "pair_failed")
 }
 
 func TestCodesAreReadAsTyped(t *testing.T) {
-	for _, s := range []string{"K7QM-2XPD", "k7qm2xpd", " k7qm 2xpd "} {
-		if ident.ParseCode(s) != "K7QM2XPD" {
-			t.Errorf("%q was not read", s)
+	for in, want := range map[string][2]string{"K7QM-2XPD": {"K7QM2XPD"}, "k7qm2xpd": {"K7QM2XPD"}, " k7qm 2xpd ": {"K7QM2XPD"},
+		"K7QM-2XPD-R4FW": {"K7QM2XPD", "R4FW"}, "k7qm2xpdr4tz": {"K7QM2XPD", "R4TZ"}} {
+		if code, plate := ident.ParseCode(in); code != want[0] || plate != want[1] {
+			t.Errorf("%q was read as %q and %q", in, code, plate)
 		}
 	}
-	for _, s := range []string{"", "K7QM-2XP", "K7QM-2XPDA", "K7QM-2XP0", "robot", "K7QM-2XPI"} {
-		if got := ident.ParseCode(s); got != "" {
+	for _, s := range []string{"", "K7QM-2XP", "K7QM-2XPDA", "K7QM-2XP0", "robot", "K7QM-2XPI", "K7QM-2XPD-R4", "K7QM-2XPD-R4TZA"} {
+		if got, _ := ident.ParseCode(s); got != "" {
 			t.Errorf("%q was read as %q", s, got)
 		}
 	}
 	for range 100 {
-		if c := ident.NewCode(); len(ident.ParseCode(c)) != 8 {
+		if c := ident.NewCode(); len(secret(c)) != 8 {
 			t.Error(c)
 		}
 	}

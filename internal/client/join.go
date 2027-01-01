@@ -13,7 +13,7 @@ import (
 func (c *Client) mayJoin() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	ok := !c.joined && !c.NoJoin && len(c.Via) == 0
+	ok := !c.joined && !c.NoJoin && len(c.Via) == 0 && c.host.Addr != ""
 	c.joined = true
 	return ok
 }

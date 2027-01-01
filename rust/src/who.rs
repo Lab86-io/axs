@@ -34,7 +34,7 @@ pub struct Found {
     /// The key that it claims to have.
     #[serde(deserialize_with = "key")]
     pub key: PublicKey,
-    /// Its software, such as `axs/0.4.0`.
+    /// Its software, such as `axs/0.5.0`.
     #[serde(default, deserialize_with = "safe")]
     pub software: String,
     /// Whether it waits for a pairing code now. See [`pair`](crate::pair).

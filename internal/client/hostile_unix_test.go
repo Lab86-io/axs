@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -79,13 +80,27 @@ func TestLongLinksInHistory(t *testing.T) {
 func TestScreenMovesWhileInputWaits(t *testing.T) {
 	_, c, _ := setup(t)
 	l := goLive(t, c, tty(`stty raw -echo; echo ready; i=0; while :; do printf '\033[Hn=%d.' $i; i=$((i+1)); sleep 0.05; done`))
-	waitFor(t, l, 5*time.Second, "n=5.")
+	reach := func(n int) { // no number is on the screen for long, so a later one will do
+		t.Helper()
+		for t0 := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+			s := shown(l)
+			_, at, _ := strings.Cut(s, "n=")
+			at, _, _ = strings.Cut(at, ".")
+			if i, err := strconv.Atoi(at); err == nil && i >= n {
+				return
+			}
+			if time.Since(t0) > 10*time.Second {
+				t.Fatalf("not at %d after %v; screen:\n%s", n, time.Since(t0), s)
+			}
+		}
+	}
+	reach(5)
 	l.Input([]byte(strings.Repeat("x", 600_000)))
 	for _, n := range []int{40, 60} {
-		waitFor(t, l, 10*time.Second, fmt.Sprintf("n=%d", n))
+		reach(n)
 		drop(c)
 	}
-	waitFor(t, l, 10*time.Second, "n=12")
+	reach(120)
 	kill(t, c, l.Job())
 }
 

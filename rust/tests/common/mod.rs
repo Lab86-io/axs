@@ -128,6 +128,7 @@ fn command(dir: &Path) -> Command {
     c.env("HOME", dir)
         .env("USERPROFILE", dir)
         .env("AXS_HOME", dir.join(".axs"))
+        .env("AXS_RELAY", "off")
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .current_dir(dir);

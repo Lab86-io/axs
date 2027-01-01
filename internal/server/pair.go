@@ -26,6 +26,7 @@ type Pairing struct {
 	By      string    `json:"by,omitempty"`
 	Name    string    `json:"name,omitempty"`
 	Failed  bool      `json:"failed,omitempty"` // too many wrong tries
+	Before  string    `json:"before,omitempty"` // the relay to go back to if nobody uses the code
 }
 
 // pairGuard makes strangers wait in line, since checking a code takes memory.
@@ -129,5 +130,5 @@ func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wir
 		}
 	}
 	name, _ := os.Hostname()
-	return &wire.Pair{Proof: k.Proof("host"), Name: ident.ShortName(name)}, nil
+	return &wire.Pair{Proof: k.Proof("host"), Name: ident.ShortName(name), Reach: s.reach()}, nil
 }

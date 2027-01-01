@@ -421,6 +421,8 @@ func (l *Live) attach(ctx context.Context, fresh bool, note chan<- *liveLink) *l
 		err := k.read()
 		if err != errExit && k.ctx.Err() == nil && k.conn.Rejected(k.ctx, err) {
 			err = io.ErrUnexpectedEOF // the server restarted; join again on this connection
+		} else if err != errExit && k.ctx.Err() == nil && l.c.goHome(k.ctx, k.conn, err) {
+			err = io.ErrUnexpectedEOF // join again on the connection that it made
 		} else if err != errExit && k.ctx.Err() == nil && final(ctx, err) == nil {
 			l.c.drop(k.conn)
 		}
@@ -811,6 +813,9 @@ func (c *Client) Tunnel(ctx context.Context, conn, addr string, nc pipe.Local) e
 				return p.Over()
 			}
 		}
+		if c.goHome(ctx, lc, err) {
+			continue
+		}
 		if e := final(ctx, err); e != nil {
 			return e
 		}
@@ -886,6 +891,9 @@ func (c *Client) Listen(ctx context.Context, addr string, up func(addr string), 
 			}
 			stop()
 			st.CancelRead()
+		}
+		if c.goHome(ctx, lc, err) {
+			continue
 		}
 		if e := final(ctx, err); e != nil {
 			return e

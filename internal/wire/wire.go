@@ -18,7 +18,7 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "axs/0.4.0"
+var Software = "axs/0.5.0"
 
 const (
 	Version     = 0
@@ -271,6 +271,13 @@ type JoinParams struct {
 type Pair struct {
 	Proof string `json:"proof"`
 	Name  string `json:"name"`
+	Reach
+}
+
+// Reach is what a host tells the clients it lets in about ways to reach it.
+type Reach struct {
+	At    string `json:"at,omitempty"`    // host:port on its own network
+	Relay string `json:"relay,omitempty"` // axs:// address of the relay it is connected to
 }
 
 type ListenParams struct {
@@ -437,6 +444,7 @@ type Info struct {
 	Time      int64  `json:"time"`
 	Principal string `json:"principal"`
 	Caps      []Caps `json:"caps"` // every entry must allow an action
+	Reach
 }
 
 // Caps is a permission set. The zero value permits nothing.

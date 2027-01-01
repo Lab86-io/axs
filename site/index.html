@@ -46,10 +46,10 @@
     <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh</code></dd>
     <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex</code></dd>
     <dt>On the machine to reach</dt><dd><code>axs pair</code></dd>
-    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD</code></dd>
+    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD-R4FW</code></dd>
     <dt>Open a terminal</dt><dd><code>axs robot</code></dd>
   </dl>
-  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>axs up you@robot</code> does both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
+  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. The two can be on different networks, and no port has to be open. If ssh already works, <code>axs you@robot</code> offers to do both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
 </section>
 
 <section class="when">
@@ -79,6 +79,8 @@
     <dd><code>axs ui --qr</code> puts all your machines and terminals on one page.</dd>
     <dt>an app only knows ssh</dt>
     <dd><code>axs ssh-config robot --install</code> gives it the host <code>robot.axs</code>, which lasts through outages like everything else.</dd>
+    <dt>both machines sit behind routers</dt>
+    <dd>A relay introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on, and you can run your own.</dd>
     <dt>a firewall blocks UDP</dt>
     <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
   </dl>
@@ -169,7 +171,7 @@ $ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
 <section class="shoal">
   <h2>Read this before you trust it</h2>
   <ul>
-    <li><b>Nobody outside the project has audited it.</b> The encryption is standard TLS 1.3 and QUIC. Everything around it is new. Run it on a private network, next to ssh.</li>
+    <li><b>Nobody outside the project has audited it.</b> The encryption is standard TLS 1.3 and QUIC. Everything around it is new. Keep ssh next to it, and do not use it yet for machines that matter most.</li>
     <li>The address of a machine contains its key. axs never asks you to accept an unknown one.</li>
     <li>A machine you connect to can only change what your terminal displays. It cannot send control codes, and it has to ask before it opens anything on your side.</li>
     <li>With <code>--tailnet</code>, a machine lets in your own Tailscale devices, and therefore anyone who can log in to one of them.</li>

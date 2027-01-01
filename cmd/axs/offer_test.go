@@ -1,0 +1,99 @@
+//go:build !windows
+
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+)
+
+// withSSH gives a machine an ssh that reaches host and nothing else.
+func withSSH(t *testing.T, m, host machineAt) machineAt {
+	dir := t.TempDir()
+	script := `#!/bin/sh
+echo "$*" >> "` + dir + `/log"
+run() { env AXS_TEST_MAIN=1 AXS_RELAY=off AXS_HOME="` + host.home + `" "` + os.Args[0] + `" "$@"; }
+case "$*" in
+-G*box) printf 'hostname 127.0.0.1\nport 22\nproxyjump gate\n' ;;
+-G*) printf 'hostname nowhere.invalid\nport 22\n' ;;
+*uname*) printf 'Linux\nx86_64\n'; run version ;;
+*authorize*) run authorize "$(cat "` + dir + `/key")" --name guest >&2; run address ;;
+*pipe*) run pipe ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "key"), []byte(strings.TrimSpace(m.must("id"))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.env = append(m.env, "PATH="+dir+":"+os.Getenv("PATH"))
+	return m
+}
+
+// typed runs a command on a terminal where someone answers every question.
+func (m machineAt) typed(answer string, arg ...string) (string, int) {
+	m.t.Helper()
+	c := m.cmd("", arg...)
+	c.Stdin = nil
+	f, err := pty.Start(c)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	defer f.Close()
+	defer time.AfterFunc(60*time.Second, func() { c.Process.Kill() }).Stop()
+	var all bytes.Buffer
+	b := make([]byte, 4096)
+	for {
+		n, err := f.Read(b)
+		if all.Write(b[:n]); bytes.HasSuffix(bytes.TrimSpace(b[:n]), []byte("[Y/n]")) {
+			io.WriteString(f, answer+"\n")
+		}
+		if err != nil {
+			break
+		}
+	}
+	c.Wait()
+	return strings.ReplaceAll(all.String(), "\r", ""), c.ProcessState.ExitCode()
+}
+
+func TestFirstUseSetsUp(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip(err)
+	}
+	host := newMachine(t)
+	host.serve()
+	m := withSSH(t, newMachine(t), host)
+
+	// A program gets the error, with what to do about it.
+	if out, errs, code := m.axs("", "user@box", "echo hi"); code != 255 || !strings.Contains(errs, "axs up user@box") || out != "" {
+		t.Errorf("without a terminal: %d %q %s", code, out, errs)
+	}
+	if out, code := m.typed("n", "user@box", "echo hi"); code != 255 || !strings.Contains(out, "There is no axs on user@box yet") || strings.Contains(out, "Looking at") {
+		t.Errorf("declined: %d %s", code, out)
+	}
+	if out, code := m.typed("y", "nosuch", "echo hi"); code != 255 || strings.Contains(out, "[Y/n]") {
+		t.Errorf("a machine that ssh cannot reach: %d %s", code, out)
+	}
+	if out, code := m.typed("y", "-oProxyCommand=box", "echo hi"); code != 255 || strings.Contains(out, "[Y/n]") {
+		t.Errorf("an ssh option as a name: %d %s", code, out)
+	}
+	if out, code := m.typed("", "user@box", "echo it works"); code != 0 || !strings.HasSuffix(out, "it works\n") {
+		t.Errorf("agreed: %d %s", code, out)
+	}
+	// It is known from now on, by both names.
+	for _, name := range []string{"box", "user@box"} {
+		if out := m.must(name, "echo again"); out != "again\n" {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+}

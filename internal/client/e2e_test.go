@@ -256,7 +256,7 @@ func TestZeroRTTAndPacketReplay(t *testing.T) {
 	t.Parallel()
 	id := newID(t)
 	h := startHost(t, full(id))
-	rl := newRelay(t, h.addr)
+	rl := newMiddlebox(t, h.addr)
 	sess := t.TempDir()
 	mk := func() *Client {
 		c := New(id, ident.Address{Key: h.key, Addr: rl.pc.LocalAddr().String()}, sess)

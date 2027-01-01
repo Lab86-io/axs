@@ -12,13 +12,26 @@ import (
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
-// Pair introduces this machine to the one at addr, using a code that is shown
-// there. It returns the address with the key to trust, and the machine's name.
-func Pair(ctx context.Context, id *ident.Identity, addr, code, name string) (ident.Address, string, error) {
-	c := New(id, ident.Address{Addr: addr}, "")
-	c.unpinned = true
+// Paired is a machine that proved that it knows the code.
+type Paired struct {
+	Addr  ident.Address // the key to trust, and where it answered, if not through a relay
+	Name  string
+	Reach wire.Reach // other ways to reach it
+}
+
+// Pair introduces this machine to the one at an address, using a code that is
+// shown there. With a relay, it goes through that instead, and the key in the
+// address says which machine to ask for. Nothing is trusted because of it.
+func Pair(ctx context.Context, id *ident.Identity, at ident.Address, relay ident.Address, code, name string) (Paired, error) {
+	addr := at.Addr
+	if relay.Key != "" {
+		addr, at.Addr = "the other end of the relay", ""
+	}
+	c := New(id, at, "")
+	c.unpinned, c.Relay = true, relay
 	defer c.Close()
-	var key, there string
+	var key string
+	out := Paired{Addr: at}
 	var a tries
 	err := c.retry(ctx, &a, func() (link.Conn, error) {
 		conn, err := c.connect(ctx)
@@ -62,17 +75,18 @@ func Pair(ctx context.Context, id *ident.Identity, addr, code, name string) (ide
 		if !p.Check("host", r.Proof) {
 			return conn, &wire.Error{Code: "pair_failed", Message: "the machine at " + addr + " does not know the code, so it is not the one you want", Executed: wire.ExecNo, Retry: "never"}
 		}
-		there = ident.ShortName(r.Name)
+		out.Name, out.Reach = ident.ShortName(r.Name), r.Reach
 		return conn, nil
 	})
 	var we *wire.Error
 	if err = a.settle(err, "pair", ""); err != nil && !errors.As(err, &we) {
 		if a.reached() {
-			return ident.Address{}, "", unfinished(addr)
+			return Paired{}, unfinished(addr)
 		}
-		err = &wire.Error{Code: "unreachable", Message: "no axs server answers at " + addr, Executed: wire.ExecNo, Retry: "after_change"}
+		err = &wire.Error{Code: "unreachable", Message: "no axs server answers at " + addr + " (" + err.Error() + ")", Executed: wire.ExecNo, Retry: "after_change"}
 	}
-	return ident.Address{Key: key, Addr: addr}, there, err
+	out.Addr.Key = key
+	return out, err
 }
 
 // unfinished is for a proof that was sent and not answered. The host may know us

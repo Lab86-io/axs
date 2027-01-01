@@ -141,7 +141,7 @@ func TestCopyLeavesOutWhatItCannot(t *testing.T) {
 // A large file goes on from where a lost connection left it.
 func TestDownloadGoesOn(t *testing.T) {
 	h, _, id := setup(t)
-	r := newRelay(t, h.addr)
+	r := newMiddlebox(t, h.addr)
 	c := New(id, ident.Address{Key: h.key, Addr: r.pc.LocalAddr().String()}, "")
 	c.NoTCP = true
 	t.Cleanup(c.Close)

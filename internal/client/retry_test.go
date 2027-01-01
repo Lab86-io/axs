@@ -26,6 +26,10 @@ func fake(t *testing.T, serve func(n int, st link.Stream, conn link.Conn)) (id *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
+	// Nobody else may answer at the same port over UDP.
+	if u, err := net.ListenPacket("udp", l.Addr().String()); err == nil {
+		t.Cleanup(func() { u.Close() })
+	}
 	var n atomic.Int32
 	go func() {
 		for {
@@ -183,7 +187,7 @@ func TestBrokenStreamBreaksAlone(t *testing.T) {
 func TestPairingWithoutAnAnswer(t *testing.T) {
 	t.Parallel()
 	_, addr := fake(t, func(_ int, _ link.Stream, conn link.Conn) { conn.CloseWithError(9, "lost") })
-	_, _, err := Pair(ctxT(t), newID(t), addr, "ABCD2345", "x")
+	_, err := Pair(ctxT(t), newID(t), ident.Address{Addr: addr}, ident.Address{}, "ABCD2345", "x")
 	if e := wantCode(t, err, "connection_lost"); e.Executed != wire.ExecUnknown {
 		t.Errorf("%+v", e)
 	}

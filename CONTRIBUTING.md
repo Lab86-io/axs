@@ -19,15 +19,16 @@ cargo test --manifest-path rust/Cargo.toml     # needs Go too: it tests against 
 - A bug fix comes with a test that fails without it.
 - A change to the protocol starts in SPEC.md. Until version 1, it may break older versions, but it must say so.
 - A claim about speed comes with a measurement that `bench/run.sh` can repeat.
+- `bench/nat.sh` checks which way axs takes between two machines behind different kinds of routers.
 - New dependencies need a good reason. This program runs commands on other people's machines.
 
-The code is in `internal/`: `link` (QUIC and TCP), `wire` (messages), `screen` (terminal state and its encoding), `server`, `client`, `term` (your terminal), `tailnet` (what Tailscale knows about devices) and `pipe` (tunnels that survive drops). `internal/quic` is a copy of quic-go with another congestion control. Change nothing there except `bbr.go`, and use `scripts/vendor-quic.sh` to update it. `cmd/axs` is the command line.
+The code is in `internal/`: `link` (QUIC and TCP), `wire` (messages), `screen` (terminal state and its encoding), `server`, `client`, `term` (your terminal), `tailnet` (what Tailscale knows about devices), `relay` (reaching machines that have no open port) and `pipe` (tunnels that survive drops). `internal/quic` is a copy of quic-go with another congestion control. Change nothing there except `bbr.go`, and use `scripts/vendor-quic.sh` to update it. `cmd/axs` is the command line.
 The Rust client library is in `rust/`.
 
 ## Releasing
 
 1. Change the version in `internal/wire/wire.go` and `rust/Cargo.toml`, and commit.
-2. Push a tag such as `v0.4.0`. The [release workflow](.github/workflows/release.yml) builds and signs everything and publishes it.
+2. Push a tag such as `v0.5.0`. The [release workflow](.github/workflows/release.yml) builds and signs everything and publishes it.
 
 `packaging/` makes the packages, and the test workflow builds them for every change. After a change to `go.mod`, the Nix build fails and prints the new `vendorHash` for `flake.nix`.
 

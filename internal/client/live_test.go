@@ -97,7 +97,7 @@ func TestScreenConvergesUnderLoss(t *testing.T) {
 	t.Parallel()
 	id := newID(t)
 	h := startHost(t, full(id))
-	rl := newRelay(t, h.addr)
+	rl := newMiddlebox(t, h.addr)
 	c := h.via(id, rl.pc.LocalAddr().String(), "")
 	c.NoTCP = true
 	l := goLive(t, c, tty(`i=0; while [ $i -lt 400 ]; do printf '\033[%d;%dH\033[3%dmx%d' $((i*7%24+1)) $((i*13%70+1)) $((i%8)) $i; i=$((i+1)); [ $((i%20)) = 0 ] && sleep 0.05; done; printf '\033[1;1Hfinal'; sleep 60`))
@@ -136,7 +136,7 @@ func TestSilentPathLoss(t *testing.T) {
 	t.Parallel()
 	id := newID(t)
 	h := startHost(t, full(id))
-	rl := newRelay(t, h.addr)
+	rl := newMiddlebox(t, h.addr)
 	c := h.via(id, rl.pc.LocalAddr().String(), t.TempDir())
 	c.NoTCP = true
 	l := goLive(t, c, tty("i=0; while :; do echo tick-$i; i=$((i+1)); sleep 0.1; done"))
@@ -175,7 +175,7 @@ func TestBackAtOnce(t *testing.T) {
 	t.Parallel()
 	id := newID(t)
 	h := startHost(t, full(id))
-	rl := newRelay(t, h.addr)
+	rl := newMiddlebox(t, h.addr)
 	rl.setLag(50 * time.Millisecond)
 	c := h.via(id, rl.pc.LocalAddr().String(), t.TempDir())
 	c.NoTCP = true
@@ -247,7 +247,7 @@ func TestUDPBlocked(t *testing.T) {
 		return time.Since(t0)
 	}
 	first, second := run(), run()
-	if first > 2*time.Second || second > 500*time.Millisecond {
+	if first > 2*time.Second || second > hedgeAfter {
 		t.Fatalf("first %v, second %v", first, second)
 	}
 	// A ticket from a network where UDP worked must not delay the fallback.
@@ -255,7 +255,7 @@ func TestUDPBlocked(t *testing.T) {
 	c.NoTCP = true
 	mustExec(t, c, sh("true"))
 	c.Close()
-	os.Remove(c.tcpMark())
+	os.Remove(c.cache.path + markTCP)
 	f := filepath.Join(t.TempDir(), "n")
 	c = h.via(id, hole.LocalAddr().String(), sess)
 	t0 := time.Now()
