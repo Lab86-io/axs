@@ -366,10 +366,15 @@ type Output struct {
 
 // MakeOutput builds an Output. head begins at offset 0; tail ends at size.
 func MakeOutput(size int64, head, tail []byte) *Output {
+	if int64(len(head)) < size {
+		head, tail = trimEndRune(head), trimStartRune(tail)
+	}
+	return pack(size, head, tail)
+}
+
+func pack(size int64, head, tail []byte) *Output {
 	o := &Output{Size: size}
 	if int64(len(head)) < size {
-		head = trimEndRune(head)
-		tail = trimStartRune(tail)
 		o.Omitted = &[2]int64{int64(len(head)), size - int64(len(tail))}
 	} else {
 		tail = nil
@@ -420,16 +425,28 @@ func (o *Output) Lines(head, tail int) *Output {
 	if o.Omitted == nil && len(a)+len(z) >= len(first) {
 		a, z = first, nil
 	}
-	return MakeOutput(o.Size, a, z)
+	return pack(o.Size, a, z) // the host cut between characters, and this cuts between lines
 }
 
-// HasLines reports whether o holds that many lines from each end, or everything.
-func (o *Output) HasLines(head, tail int) bool {
-	if o == nil || o.Omitted == nil {
-		return true
+// Need returns how many bytes a host must send from each end for that many
+// lines. Where o has too few lines to tell, that is MaxView.
+func (o *Output) Need(head, tail int) (h, t int) {
+	if o == nil {
+		return 0, 0
 	}
 	first, last := o.parts()
-	return bytes.Count(first, []byte("\n")) >= head && (tail <= 0 || len(lastLines(last, tail)) < len(last))
+	if o.Omitted == nil {
+		return len(firstLines(first, head)), len(lastLines(first, tail))
+	}
+	if h = len(firstLines(first, head)); bytes.Count(first, []byte("\n")) < head {
+		h = MaxView
+	}
+	if t = len(lastLines(last, tail)); tail > 0 && t == len(last) {
+		t = MaxView
+	} else if tail > 0 {
+		t++ // the newline before, which shows that the first line is whole
+	}
+	return h, t
 }
 
 func firstLines(b []byte, n int) []byte {
