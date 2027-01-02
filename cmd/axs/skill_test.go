@@ -127,6 +127,25 @@ func TestEveryCopyStaysCurrent(t *testing.T) {
 	}
 }
 
+// What one command remembers about its guides must not undo what another does.
+func TestGuidesRememberedAtOnce(t *testing.T) {
+	t.Setenv("AXS_HOME", t.TempDir())
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			g := guide{path: filepath.Join(dir, strings.Repeat("x", i+1), "SKILL.md")}
+			if err := loadTaught().write([]guide{g}, false); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if t2 := loadTaught(); len(t2.Wrote) != 20 {
+		t.Errorf("%d of 20 are remembered", len(t2.Wrote))
+	}
+}
+
 func TestGuideWrittenByManyAtOnce(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "axs", "SKILL.md")

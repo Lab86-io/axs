@@ -101,6 +101,16 @@ func (m machineAt) pair(b machineAt, at string, limits ...string) string {
 	return "there"
 }
 
+// letIn does what pair does, without a code. Checking one takes much of the
+// processor, so this is for tests of something else.
+func (m machineAt) letIn(b machineAt, at, name string) string {
+	m.t.Helper()
+	m.must("authorize", strings.TrimSpace(b.must("id")), "--name", "guest")
+	key, _, _ := strings.Cut(m.must("address"), "@")
+	b.must("host", "add", name, key+"@"+at)
+	return name
+}
+
 // showCode runs axs pair. done checks that the code was used.
 func (m machineAt) showCode(arg ...string) (code string, done func()) {
 	m.t.Helper()
