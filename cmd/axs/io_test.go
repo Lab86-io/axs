@@ -251,6 +251,25 @@ func TestHeadAndTailCountLines(t *testing.T) {
 			t.Errorf("--head %d --tail %d of %s: %d and %d lines, and %+v", x.head, x.tail, x.script, h, z, r.Stderr)
 		}
 	}
+	// One stream must not take the room that the other one needs, nor one end
+	// that of the other if both turn out to fit.
+	for _, x := range []struct {
+		head, tail   int
+		script       string
+		first, lines int // length of the first line, and lines at the end
+	}{
+		{1, 300, "printf '%029999d\\n' 1; yes m | head -50000; yes x | head -300; printf '%039999d\\n' 1 >&2", 30000, 300},
+		{1, 1, "printf '%049999d\\n' 1; yes m | head -50000; printf '%09999d\\n' 1", 50000, 1},
+		{1, 1, "printf '%09999d\\n' 1; yes m | head -50000; printf '%049999d\\n' 1", 10000, 1},
+	} {
+		r := result(t, b.must("exec", host, "--head", fmt.Sprint(x.head), "--tail", fmt.Sprint(x.tail), x.script))
+		if len(r.Stdout.Data) != x.first || strings.Count(r.Stdout.Tail, "\n") != x.lines || r.Note != "" {
+			t.Errorf("%s: %d bytes, then %d lines, note %q", x.script, len(r.Stdout.Data), strings.Count(r.Stdout.Tail, "\n"), r.Note)
+		}
+		if strings.Contains(x.script, ">&2") && (r.Stderr.Size != 40000 || len(r.Stderr.Data) != 40000) {
+			t.Errorf("stderr: %d of %d bytes", len(r.Stderr.Data), r.Stderr.Size)
+		}
+	}
 	// Unlike "| tail", showing less hides no failure.
 	for _, x := range []struct{ flag, want string }{{"--tail", "9\n"}, {"--head", "1\n"}} {
 		for to, hosts := range map[string]string{"one": host, "two": host + "," + host} {
