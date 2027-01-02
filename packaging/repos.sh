@@ -16,7 +16,7 @@ if [ -n "${PACKAGES_KEY:-}" ]; then
   printf '%s\n' "$PACKAGES_KEY" | gpg --batch --quiet --import
 else
   echo "repos.sh: signing with a throwaway key" >&2
-  gpg --batch --quiet --passphrase '' --quick-gen-key 'axs packages (test)' rsa3072 sign never
+  gpg --batch --quiet --passphrase '' --quick-gen-key 'access packages (test)' rsa3072 sign never
 fi
 sign() { gpg --batch --quiet --yes --digest-algo SHA512 "$@"; }
 gpg --armor --export > "$out/key.asc"
@@ -25,16 +25,16 @@ gpg --armor --export > "$out/key.asc"
 cd "$out/apt"
 mkdir -p pool
 for f in "$from"/*.deb; do # apt-ftparchive reads the architecture from the name
-  cp "$f" "pool/axs_$(dpkg-deb -f "$f" Version)_$(dpkg-deb -f "$f" Architecture).deb"
+  cp "$f" "pool/access_$(dpkg-deb -f "$f" Version)_$(dpkg-deb -f "$f" Architecture).deb"
 done
 for arch in amd64 arm64; do
   d=dists/stable/main/binary-$arch
   mkdir -p "$d"
   apt-ftparchive --arch "$arch" packages pool > "$d/Packages"
-  grep -q '^Package: axs$' "$d/Packages"
+  grep -q '^Package: access$' "$d/Packages"
   gzip -9nk "$d/Packages"
 done
-apt-ftparchive -o APT::FTPArchive::Release::Origin=axs -o APT::FTPArchive::Release::Label=axs \
+apt-ftparchive -o APT::FTPArchive::Release::Origin=access -o APT::FTPArchive::Release::Label=access \
   -o APT::FTPArchive::Release::Suite=stable -o APT::FTPArchive::Release::Codename=stable \
   -o APT::FTPArchive::Release::Components=main -o "APT::FTPArchive::Release::Architectures=amd64 arm64" \
   -o APT::FTPArchive::Release::Acquire-By-Hash=no release dists/stable > Release
@@ -44,7 +44,7 @@ sign --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
 { # apt trusts the key inside this file for this repository only
   printf 'Types: deb\nURIs: %s/apt\nSuites: stable\nComponents: main\nSigned-By:\n' "$url"
   sed 's/^$/./; s/^/ /' "$out/key.asc"
-} > axs.sources
+} > access.sources
 
 # dnf, yum and zypper
 cd "$out/rpm"
@@ -54,9 +54,9 @@ rpmsign --define "__gpg $(command -v gpg)" --define "_gpg_name $(gpg --batch --w
 createrepo_c --quiet --general-compress-type=gz . # which every version of dnf reads
 sign --armor --detach-sign -o repodata/repomd.xml.asc repodata/repomd.xml
 cp "$out/key.asc" repodata/repomd.xml.key
-cat > axs.repo <<REPO
-[axs]
-name=axs
+cat > access.repo <<REPO
+[access]
+name=access
 baseurl=$url/rpm
 enabled=1
 repo_gpgcheck=1

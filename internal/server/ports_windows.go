@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 var getTCPTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")

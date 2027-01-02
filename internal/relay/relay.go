@@ -1,5 +1,5 @@
 // Package relay lets two machines reach each other when neither has an open
-// port. Both connect out to a relay, which passes their packets on. The AXS
+// port. Both connect out to a relay, which passes their packets on. The Access
 // connection runs inside, from end to end, so the relay sees only how much is
 // sent between whom. Where the routers allow it, the two then find a way past
 // the relay.
@@ -23,10 +23,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const (

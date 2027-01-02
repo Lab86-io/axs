@@ -23,7 +23,7 @@ def sh(cmd, ns=None, **kw):
 def start(cmd, ns, home, **env):
     os.makedirs(home, exist_ok=True)
     return subprocess.Popen(f"ip netns exec {ns} {cmd}", shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            env={**os.environ, "AXS_HOME": home, **env})
+                            env={**os.environ, "ACCESS_HOME": home, **env})
 
 def link(a, b):
     sh(f"ip link add {a} type veth peer name {b}")
@@ -64,24 +64,24 @@ host_router, client_router = sys.argv[1:3]
 attach("relay", "203.0.113.1")
 host, client = home("a", "203.0.113.2", host_router), home("b", "203.0.113.3", client_router)
 
-relay = start("axs relay serve --listen 203.0.113.1:443 --rate 100", "relay", "/r").stdout.readline().strip()
-server = start("axs serve --quiet", host, "/a", AXS_RELAY=relay)
+relay = start("access relay serve --listen 203.0.113.1:443 --rate 100", "relay", "/r").stdout.readline().strip()
+server = start("access serve --quiet", host, "/a", ACCESS_RELAY=relay)
 server.stdout.readline()
-pairing = start("axs pair", host, "/a", AXS_RELAY=relay)
+pairing = start("access pair", host, "/a", ACCESS_RELAY=relay)
 code = None
 while not code:
     line = pairing.stdout.readline()
     if not line:
-        sys.exit("axs pair showed no code")
+        sys.exit("access pair showed no code")
     code = re.search(r"[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{2,4}", line)
 
-env = {**os.environ, "AXS_HOME": "/b", "AXS_RELAY": relay}
-sh(f"axs pair {code[0]} --name there", client, env=env)
+env = {**os.environ, "ACCESS_HOME": "/b", "ACCESS_RELAY": relay}
+sh(f"access pair {code[0]} --name there", client, env=env)
 took = []
 for _ in range(6):
     t = time.time()
-    sh("axs there true", client, env=env)
+    sh("access there true", client, env=env)
     took.append(time.time() - t)
     time.sleep(.1)
-routes = [json.loads(sh("axs info there", client, env=env))["route"] for _ in range(3)]
+routes = [json.loads(sh("access info there", client, env=env))["route"] for _ in range(3)]
 print(json.dumps({"host": host_router, "client": client_router, "routes": sorted(set(routes)), "command_ms": round(1000 * sorted(took[1:])[2])}))

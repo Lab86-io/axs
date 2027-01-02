@@ -1,6 +1,6 @@
 package protocol
 
-import "github.com/Lab86-io/axs/internal/quic/quicvarint"
+import "github.com/Lab86-io/access/internal/quic/quicvarint"
 
 // StreamType encodes if this is a unidirectional or bidirectional stream
 type StreamType uint8

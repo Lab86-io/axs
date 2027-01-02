@@ -10,13 +10,13 @@ import (
 	"net/netip"
 	"sync"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
-// conn is an AXS connection that started out through a relay.
+// conn is an Access connection that started out through a relay.
 type conn struct {
 	link.Conn
 	s *Socket

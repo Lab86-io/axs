@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/tailnet"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/tailnet"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // device makes this machine look like one on the owner's tailnet.
@@ -141,7 +141,7 @@ func TestJoinFromBehindADevice(t *testing.T) {
 	}
 	l.Close()
 	wantCode(t, ask(l.Addr().(*net.TCPAddr).Port), "join_failed")
-	// Another program with another key does: here, a second AXS server.
+	// Another program with another key does: here, a second Access server.
 	o := startHost(t)
 	at, _ := netip.ParseAddrPort(o.addr)
 	wantCode(t, ask(int(at.Port())), "unauthorized")

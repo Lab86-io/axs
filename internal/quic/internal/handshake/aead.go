@@ -4,8 +4,8 @@ import (
 	"crypto/cipher"
 	"encoding/binary"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
 )
 
 func createAEAD(suite cipherSuite, trafficSecret []byte, v protocol.Version) cipher.AEAD {

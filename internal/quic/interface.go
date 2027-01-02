@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/congestion"
-	"github.com/Lab86-io/axs/internal/quic/internal/handshake"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/internal/congestion"
+	"github.com/Lab86-io/access/internal/quic/internal/handshake"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 // The StreamID is the ID of a QUIC stream.

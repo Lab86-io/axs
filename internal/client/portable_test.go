@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // These tests run unchanged on Linux, macOS and Windows. The test binary plays
@@ -96,8 +96,8 @@ func TestPortableExec(t *testing.T) {
 	if r = mustExec(t, c, self("count")); r.Stdout.Data != "0" { // no stdin reads as empty
 		t.Fatalf("%+v", r)
 	}
-	p := self("env", "AXS_TEST")
-	p.Env = map[string]string{"AXS_TEST": "höwdy"}
+	p := self("env", "ACCESS_TEST")
+	p.Env = map[string]string{"ACCESS_TEST": "höwdy"}
 	if r = mustExec(t, c, p); r.Stdout.Data != "höwdy" {
 		t.Fatalf("%+v", r)
 	}

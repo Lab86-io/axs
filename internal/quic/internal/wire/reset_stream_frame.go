@@ -3,9 +3,9 @@ package wire
 import (
 	"fmt"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/quicvarint"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/quicvarint"
 )
 
 // A ResetStreamFrame is a RESET_STREAM or RESET_STREAM_AT frame in QUIC

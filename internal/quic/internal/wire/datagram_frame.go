@@ -3,8 +3,8 @@ package wire
 import (
 	"io"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/quicvarint"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/quicvarint"
 )
 
 // MaxDatagramSize is the maximum size of a DATAGRAM frame (RFC 9221).

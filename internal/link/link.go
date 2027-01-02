@@ -1,4 +1,4 @@
-// Package link carries AXS streams over QUIC, or over TLS on TCP (or any byte
+// Package link carries Access streams over QUIC, or over TLS on TCP (or any byte
 // pipe) where UDP is blocked. Both give the same guarantees: independent
 // half-closing streams, and a lost connection is never mistaken for a clean end.
 package link
@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/quic"
 )
 
 // Stream is a bidirectional byte stream. Close ends only the write side.

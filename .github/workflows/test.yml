@@ -23,7 +23,7 @@ jobs:
           - { os: windows-latest, fast: blacksmith-4vcpu-windows-2025 }
           - { os: windows-11-arm }
     name: test (${{ matrix.os }})
-    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
+    runs-on: ${{ github.repository == 'Lab86-io/access' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
@@ -53,7 +53,7 @@ jobs:
           - { os: macos-latest, fast: blacksmith-6vcpu-macos-latest }
           - { os: windows-latest, fast: blacksmith-4vcpu-windows-2025 }
     name: rust (${{ matrix.os }})
-    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
+    runs-on: ${{ github.repository == 'Lab86-io/access' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
@@ -75,7 +75,7 @@ jobs:
         if: runner.os == 'Linux'
 
   nix:
-    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    runs-on: ${{ github.repository == 'Lab86-io/access' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +84,7 @@ jobs:
       - run: docker run --rm -v "$PWD":/src nixos/nix nix --extra-experimental-features "nix-command flakes" run path:/src -- version
 
   packages:
-    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
+    runs-on: ${{ github.repository == 'Lab86-io/access' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,4 +97,4 @@ jobs:
       - run: packaging/build.sh 0.0.1
       - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends apt-utils createrepo-c rpm gnupg
       - run: packaging/repos.sh dist dist/site https://example.com && python3 packaging/scoop.py 0.0.1 dist
-      - run: sudo dpkg -i dist/axs-linux-amd64.deb && axs version
+      - run: sudo dpkg -i dist/access-linux-amd64.deb && access version

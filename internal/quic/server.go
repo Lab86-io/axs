@@ -9,15 +9,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/handshake"
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/internal/udp"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
-	"github.com/Lab86-io/axs/internal/quic/qlog"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/internal/handshake"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/udp"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/qlog"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 // ErrServerClosed is returned by [Listener.Accept] or [EarlyListener.Accept]

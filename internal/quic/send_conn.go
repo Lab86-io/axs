@@ -4,9 +4,9 @@ import (
 	"net"
 	"sync/atomic"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/udp"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/udp"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
 )
 
 // A sendConn allows sending using a simple Write() on a non-connected packet conn.

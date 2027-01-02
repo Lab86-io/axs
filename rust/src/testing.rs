@@ -14,7 +14,7 @@ pub(crate) struct Dir(PathBuf);
 
 impl Dir {
     pub(crate) fn new() -> Dir {
-        let dir = std::env::temp_dir().join(format!("axs-client-{}", crate::wire::new_id()));
+        let dir = std::env::temp_dir().join(format!("access-client-{}", crate::wire::new_id()));
         std::fs::create_dir(&dir).unwrap();
         Dir(dir)
     }

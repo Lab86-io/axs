@@ -11,12 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/udp"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
-	"github.com/Lab86-io/axs/internal/quic/qlog"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/udp"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/qlog"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 // ErrTransportClosed is returned by [Transport.Listen], [Transport.ListenEarly], [Transport.Dial],

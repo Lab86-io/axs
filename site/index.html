@@ -2,10 +2,10 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>axs: a remote shell that outlives your Wi-Fi</title>
+<title>Access — a remote shell that outlives your Wi-Fi</title>
 <meta name="description" content="A new remote shell for people and agents. Typing appears at once, programs survive a lost connection, and one file runs on Linux, macOS and Windows.">
 <meta property="og:title" content="Your shell should outlive your Wi-Fi">
-<meta property="og:description" content="axs is a new remote shell for people and agents, on Linux, macOS and Windows.">
+<meta property="og:description" content="Access is a remote shell for people and agents, on Linux, macOS and Windows.">
 <meta property="og:image" content="og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
@@ -13,20 +13,20 @@
 <link rel="stylesheet" href="style.css">
 
 <header class="bar">
-  <a class="mark" href="#top">axs</a>
+  <a class="mark" href="#top">Access</a>
   <nav><a href="#measured">Measurements</a> <a href="#agents">Agents</a> <a href="spec.html">Specification</a> <a href="readme.html">Manual</a></nav>
 </header>
 
 <main id="top">
 <section class="open">
   <h1>Your shell should outlive your Wi-Fi.</h1>
-  <p class="lead">axs is a new remote shell for people and agents. What you type appears at once, and what you started keeps running when the connection drops. It is one file, for Linux, macOS and Windows.</p>
+  <p class="lead">Access is a remote shell for people and agents. What you type appears at once, and what you started keeps running when the connection drops. It is one file, for Linux, macOS and Windows.</p>
 </section>
 
-<section class="demo" aria-label="ssh and axs on the same bad connection">
+<section class="demo" aria-label="ssh and access on the same bad connection">
   <div class="panes">
-    <figure><figcaption>ssh</figcaption><div class="term" id="ssh"></div></figure>
-    <figure><figcaption>axs</figcaption><div class="term" id="axs"></div></figure>
+    <figure><figcaption>SSH</figcaption><div class="term" id="ssh"></div></figure>
+    <figure><figcaption>Access</figcaption><div class="term" id="access"></div></figure>
   </div>
   <svg id="chart" role="img" aria-label="Round-trip times along the recording, with a gap where the network was gone"></svg>
   <p id="about"></p>
@@ -36,20 +36,20 @@
     <button type="button" id="cut">Cut the network</button>
     <button type="button" id="again">Play the recording</button>
   </form>
-  <noscript><p>In this recording, the network disappears for 6 seconds. axs shows the running program again 0.34 seconds after it returns. ssh takes 4.9 seconds.</p></noscript>
+  <noscript><p>In this recording, the network disappears for 6 seconds. Access shows the running program again 0.34 seconds after it returns. ssh takes 4.9 seconds.</p></noscript>
 </section>
 
 <section class="get" id="install">
   <h2>Install it, then introduce two machines</h2>
   <dl>
-    <dt>Homebrew</dt><dd><code>brew install lab86-io/tap/axs</code></dd>
-    <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh</code></dd>
-    <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex</code></dd>
-    <dt>On the machine to reach</dt><dd><code>axs pair</code></dd>
-    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD</code></dd>
-    <dt>Open a terminal</dt><dd><code>axs robot</code></dd>
+    <dt>Homebrew</dt><dd><code>brew install lab86-io/tap/access</code></dd>
+    <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/access/releases/latest/download/install.sh | sh</code></dd>
+    <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/access/releases/latest/download/install.ps1 | iex</code></dd>
+    <dt>On the machine to reach</dt><dd><code>access pair</code></dd>
+    <dt>Here, with the code it shows</dt><dd><code>access pair K7QM-2XPD</code></dd>
+    <dt>Open a terminal</dt><dd><code>access robot</code></dd>
   </dl>
-  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>axs you@robot</code> offers to do both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
+  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>access you@robot</code> offers to do both sides at once. With Tailscale, <code>access service install --tailnet</code> on each machine is enough.</p>
 </section>
 
 <section class="when">
@@ -62,27 +62,27 @@
     <dt>a program repaints all the time</dt>
     <dd>You get the newest screen, never the backlog. Ctrl-C works while output floods past.</dd>
     <dt>you forget what a machine is called</dt>
-    <dd>Run <code>axs</code> and type a few letters. It searches your tailnet and your local network, and shows which machines are ready.</dd>
+    <dd>Run <code>Access</code> and type a few letters. It searches your tailnet and your local network, and shows which machines are ready.</dd>
     <dt>the machine should look into it by itself</dt>
-    <dd><code>axs robot -p "why is the disk full?"</code> gives the prompt to the coding agent that is installed there and prints the answer.</dd>
+    <dd><code>access robot -p "why is the disk full?"</code> gives the prompt to the coding agent that is installed there and prints the answer.</dd>
     <dt>you copy a folder again</dt>
-    <dd><code>axs cp -r site robot:www</code> sends only what changed, and many files at once.</dd>
+    <dd><code>access cp -r site robot:www</code> sends only what changed, and many files at once.</dd>
     <dt>you scroll up</dt>
     <dd>The lines are in your own terminal, where you expect them. You do not need tmux for that.</dd>
     <dt>you paste a screenshot</dt>
     <dd>Ctrl-V copies it to the machine and types its path, so an agent over there can look at it.</dd>
     <dt>a program has something to show</dt>
-    <dd><code>axs show report.html</code> opens it in your browser. It asks you first.</dd>
+    <dd><code>access show report.html</code> opens it in your browser. It asks you first.</dd>
     <dt>a server starts over there</dt>
-    <dd><code>axs forward robot --auto</code> makes every port it opens reachable from here.</dd>
+    <dd><code>access forward robot --auto</code> makes every port it opens reachable from here.</dd>
     <dt>you only have your phone</dt>
-    <dd><code>axs ui --qr</code> puts all your machines and terminals on one page.</dd>
+    <dd><code>access ui --qr</code> puts all your machines and terminals on one page.</dd>
     <dt>an app only knows ssh</dt>
-    <dd><code>axs ssh-config robot --install</code> gives it the host <code>robot.axs</code>, which lasts through outages like everything else.</dd>
+    <dd><code>access ssh-config robot --install</code> gives it the host <code>robot.access</code>, which lasts through outages like everything else.</dd>
     <dt>both machines sit behind routers</dt>
-    <dd>Run <code>axs relay serve</code> on any machine with a public address, and <code>axs relay on</code> with the address it shows on the machine you want to reach. It introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on.</dd>
+    <dd>Run <code>access relay serve</code> on any machine with a public address, and <code>access relay on</code> with the address it shows on the machine you want to reach. It introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on.</dd>
     <dt>a firewall blocks UDP</dt>
-    <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
+    <dd>Access switches to TCP and remembers that for the next ten minutes.</dd>
   </dl>
 </section>
 
@@ -94,77 +94,74 @@
       <caption>Run one command <span>at a 100 ms round trip</span></caption>
       <tr class="ssh"><th>ssh</th><td style="--v:1163;--m:1163"><i></i>1,163 ms</td></tr>
       <tr class="ssh"><th>ssh, already open</th><td style="--v:203;--m:1163"><i></i>203 ms</td></tr>
-      <tr class="axs"><th>axs, first time</th><td style="--v:204;--m:1163"><i></i>204 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:103;--m:1163"><i></i>103 ms</td></tr>
+      <tr class="access"><th>Access, first time</th><td style="--v:204;--m:1163"><i></i>204 ms</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:103;--m:1163"><i></i>103 ms</td></tr>
     </table>
     <table>
       <caption>See the letter you typed <span>with 5% of packets lost</span></caption>
       <tr class="ssh"><th>ssh, middle</th><td style="--v:169;--m:859"><i></i>169 ms</td></tr>
       <tr class="ssh"><th>ssh, worst</th><td style="--v:859;--m:859"><i></i>859 ms</td></tr>
       <tr class="mosh"><th>mosh, worst</th><td style="--v:1;--m:859"><i></i>1 ms</td></tr>
-      <tr class="axs"><th>axs, worst</th><td style="--v:1;--m:859"><i></i>1 ms</td></tr>
+      <tr class="access"><th>Access, worst</th><td style="--v:1;--m:859"><i></i>1 ms</td></tr>
     </table>
     <table>
       <caption>Come back <span>after 20 seconds without a network</span></caption>
       <tr class="ssh"><th>ssh</th><td style="--v:14109;--m:14109"><i></i>14.1 s</td></tr>
       <tr class="mosh"><th>mosh</th><td style="--v:2063;--m:14109"><i></i>2.1 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:107;--m:14109"><i></i>0.1 s</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:107;--m:14109"><i></i>0.1 s</td></tr>
     </table>
     <table>
       <caption>Download 150 MB <span>at 200 Mbit/s and a 100 ms round trip</span></caption>
       <tr class="ssh"><th>ssh</th><td style="--v:11.7;--m:11.7"><i></i>11.7 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:7.4;--m:11.7"><i></i>7.4 s</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:7.4;--m:11.7"><i></i>7.4 s</td></tr>
     </table>
     <table>
       <caption>Copy 2,000 small files <span>at a 100 ms round trip</span></caption>
       <tr class="ssh"><th>rsync over ssh</th><td style="--v:3.1;--m:3.1"><i></i>3.1 s</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:1.5;--m:3.1"><i></i>1.5 s</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:1.5;--m:3.1"><i></i>1.5 s</td></tr>
       <tr class="ssh"><th>rsync, unchanged</th><td style="--v:1.9;--m:3.1"><i></i>1.9 s</td></tr>
-      <tr class="axs"><th>axs, unchanged</th><td style="--v:0.6;--m:3.1"><i></i>0.6 s</td></tr>
+      <tr class="access"><th>Access, unchanged</th><td style="--v:0.6;--m:3.1"><i></i>0.6 s</td></tr>
     </table>
     <table>
       <caption>Stop a program that floods the screen <span>at 10 Mbit/s</span></caption>
       <tr class="ssh"><th>ssh</th><td style="--v:872;--m:872"><i></i>872 ms</td></tr>
       <tr class="mosh"><th>mosh</th><td style="--v:73;--m:872"><i></i>73 ms</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:63;--m:872"><i></i>63 ms</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:63;--m:872"><i></i>63 ms</td></tr>
     </table>
     <table>
       <caption>Data used per second <span>by 12 lines that repaint ten times a second</span></caption>
       <tr class="ssh"><th>ssh</th><td style="--v:10.4;--m:10.4"><i></i>10.4 kB</td></tr>
       <tr class="mosh"><th>mosh</th><td style="--v:2;--m:10.4"><i></i>2.0 kB</td></tr>
-      <tr class="axs"><th>axs</th><td style="--v:3;--m:10.4"><i></i>3.0 kB</td></tr>
+      <tr class="access"><th>Access</th><td style="--v:3;--m:10.4"><i></i>3.0 kB</td></tr>
     </table>
   </div>
-  <p>Lose one packet in a hundred, and that download runs at 3.1 Mbit/s over ssh and at 160 over axs.</p>
-  <p>Mosh had the good ideas about typing and screens in 2012, and it still uses less data. axs builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
-  <p>On a fast local network you will not notice a difference from ssh. To see your own numbers, run <code>axs race robot</code>.</p>
+  <p>Lose one packet in a hundred, and that download runs at 3.1 Mbit/s over ssh and at 160 over access.</p>
+  <p>Mosh had the good ideas about typing and screens in 2012, and it still uses less data. Access builds on them and adds scrollback, commands, files, ports and images, and it still works where UDP does not.</p>
+  <p>On a fast local network you will not notice a difference from ssh. To see your own numbers, run <code>access race robot</code>.</p>
 </section>
 
 <section class="agents" id="agents">
-  <h2>An agent never has to guess</h2>
+  <h2>Recover a job from another machine</h2>
   <div>
-    <p>When ssh fails, an agent cannot tell whether the command ran. It guesses, and sometimes it deploys twice.</p>
-    <p>Every axs error says whether the thing happened and whether to try again. Send the same id twice and the command still runs once. Arguments arrive exactly as given, so nothing needs quoting, and long output comes back trimmed in the middle, with a way to read the rest.</p>
-    <p>Connect an agent that speaks MCP:</p>
-    <pre><code>claude mcp add axs -- axs mcp</code></pre>
-    <p>Or lend it less than you have, for an hour:</p>
-    <pre><code>axs grant robot ed25519:… --ttl 1h --exec "git status"</code></pre>
-  </div>
-<pre class="json"><code>$ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
-{"error": {
-  "code": "connection_lost",
-  "message": "…",
-  "executed": "unknown",
-  "retry": "same_id"
-}}
+    <p>If your laptop freezes during a build, another authorized client can check the same job on the worker. Share one job with its public key and choose an expiry.</p>
+    <p>The observer sees the status and bounded output. The grant gives it no control over the process. <a href="readme.html#recover-on-a-second-machine">Set up a handoff</a>.</p>
+    <p>Connect an MCP agent and call <code>access_guide</code> for the <a href="agents.html">full command guide</a>.</p>
+    <pre><code>claude mcp add access -- access mcp</code></pre>
+    <p>Use <code>access skill --install</code> for a CLI agent or embed the <a href="rust.html">Rust client</a> in your app.</p>
 
-$ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
+  </div>
+<pre class="json"><code># On the first client
+$ access exec robot -n --wait 1s -- make test
+{"job":"j1234567890abcdef1234","state":"running"}
+
+$ access share robot j1234567890abcdef1234 READER_KEY --ttl 30m
+
+# From the backup
+$ access observe robot j1234567890abcdef1234
 {
+  "job": "j1234567890abcdef1234",
   "state": "exited",
-  "exit_code": 0,
-  "duration_ms": 41873,
-  "replayed": true,
-  "stdout": { "size": 5120, "data": "…" }
+  "exit_code": 0
 }</code></pre>
 </section>
 
@@ -172,7 +169,7 @@ $ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
   <h2>Read this before you trust it</h2>
   <ul>
     <li><b>Nobody outside the project has audited it.</b> The encryption is standard TLS 1.3 and QUIC. Everything around it is new. Keep ssh next to it, and do not use it yet for machines that matter most.</li>
-    <li>The address of a machine contains its key. axs never asks you to accept an unknown one.</li>
+    <li>The address of a machine contains its key. Access never asks you to accept an unknown one.</li>
     <li>A machine you connect to can only change what your terminal displays. It cannot send control codes, and it has to ask before it opens anything on your side.</li>
     <li>With <code>--tailnet</code>, a machine lets in your own Tailscale devices, and therefore anyone who can log in to one of them.</li>
     <li>The tests run on real Windows, but nobody has used the Windows version for daily work yet.</li>
@@ -181,7 +178,7 @@ $ axs exec robot --id deploy-2026-12-28 -- ./deploy.sh
 </main>
 
 <footer>
-  <p>Read the <a href="spec.html">specification</a>, check a decoder of your own against the <a href="conformance/README.html">test vectors</a>, <a href="security.html">report a security problem</a>, or take the <a href="https://github.com/Lab86-io/axs">source</a>.</p>
+  <p>Read the <a href="spec.html">specification</a>, check a decoder of your own against the <a href="conformance/README.html">test vectors</a>, <a href="security.html">report a security problem</a>, or take the <a href="https://github.com/Lab86-io/access">source</a>.</p>
 </footer>
 <script src="site.js"></script>
 </html>

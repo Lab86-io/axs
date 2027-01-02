@@ -1,4 +1,4 @@
-module github.com/Lab86-io/axs
+module github.com/Lab86-io/access
 
 go 1.27.1
 

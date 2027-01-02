@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/relay"
-	"github.com/Lab86-io/axs/internal/tailnet"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/relay"
+	"github.com/Lab86-io/access/internal/tailnet"
 )
 
 // Terminals and tunnels send requests in ways of their own, and a refusal at the

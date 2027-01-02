@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 // RedactIPs wraps a QUIC connection tracer to redact endpoint and preferred addresses.

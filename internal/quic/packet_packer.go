@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"math/rand/v2"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/ackhandler"
-	"github.com/Lab86-io/axs/internal/quic/internal/handshake"
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/internal/udp"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
-	"github.com/Lab86-io/axs/internal/quic/qlog"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/internal/ackhandler"
+	"github.com/Lab86-io/access/internal/quic/internal/handshake"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/udp"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/qlog"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 var errNothingToPack = errors.New("nothing to pack")

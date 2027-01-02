@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func TestSnapshotEviction(t *testing.T) {

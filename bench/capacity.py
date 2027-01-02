@@ -1,4 +1,4 @@
-"""Exercise a four-slot host with twenty independent local axs clients."""
+"""Exercise a four-slot host with twenty independent local access clients."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import json
@@ -22,8 +22,8 @@ def run(root, binary, stack):
     def env(name):
         home = root / str(name)
         home.mkdir(exist_ok=True)
-        return dict(os.environ, HOME=str(home), AXS_HOME=str(home / ".axs"),
-                    AXS_GRANT="", AXS_RELAY="off", AXS_AGENT="")
+        return dict(os.environ, HOME=str(home), ACCESS_HOME=str(home / ".access"),
+                    ACCESS_GRANT="", ACCESS_RELAY="off", ACCESS_AGENT="")
 
     def cli(name, *args, codes=(0,)):
         r = subprocess.run([binary, *args], env=env(name), stdin=subprocess.DEVNULL,
@@ -110,6 +110,6 @@ def run(root, binary, stack):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         root = Path(folder).resolve()
-        binary = root / "axs"
-        subprocess.run(["go", "build", "-o", binary, "./cmd/axs"], check=True)
+        binary = root / "access"
+        subprocess.run(["go", "build", "-o", binary, "./cmd/access"], check=True)
         run(root, binary, stack)

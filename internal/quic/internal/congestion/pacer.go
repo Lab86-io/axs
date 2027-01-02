@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
 )
 
 const maxBurstSizePackets = 10

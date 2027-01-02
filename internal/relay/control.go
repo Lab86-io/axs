@@ -12,10 +12,10 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // ErrOffline says that the relay works, but the machine is not connected to it.

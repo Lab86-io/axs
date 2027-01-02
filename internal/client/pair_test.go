@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func secret(code string) string { s, _ := ident.ParseCode(code); return s }

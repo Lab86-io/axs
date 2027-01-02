@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
 )
 
 // rawHost is a host without any sense of its own.

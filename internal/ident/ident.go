@@ -1,4 +1,4 @@
-// Package ident handles AXS keys, TLS certificates, addresses and grants.
+// Package ident handles Access keys, TLS certificates, addresses and grants.
 package ident
 
 import (
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const keyPrefix = "ed25519:"
@@ -168,7 +168,7 @@ func (e *KeyMismatch) Error() string {
 	return fmt.Sprintf("host key mismatch: pinned %s, server has %s", e.Want, e.Got)
 }
 
-// Address is axs://<key>@host:port. The key is part of the address, so there is
+// Address is access://<key>@host:port. The key is part of the address, so there is
 // no trust-on-first-use step. Without host and port, only a relay knows the way.
 type Address struct {
 	Key  string `json:"key"`
@@ -176,13 +176,13 @@ type Address struct {
 }
 
 func (a Address) String() string {
-	return "axs://" + strings.TrimPrefix(a.Key, keyPrefix) + "@" + a.Addr
+	return "access://" + strings.TrimPrefix(a.Key, keyPrefix) + "@" + a.Addr
 }
 
 func ParseAddress(s string) (Address, error) {
 	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "axs" || u.User == nil || u.Hostname() == "" && u.Host != "" {
-		return Address{}, errors.New("address must look like axs://<host key>@host[:port]")
+	if err != nil || (u.Scheme != "access" && u.Scheme != "axs") || u.User == nil || u.Hostname() == "" && u.Host != "" {
+		return Address{}, errors.New("address must look like access://<host key>@host[:port]")
 	}
 	key := keyPrefix + u.User.Username()
 	if _, err := Parse(key); err != nil {

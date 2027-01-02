@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // AuthEntry is one trusted key in authorized.json.
@@ -179,7 +179,7 @@ func (s *Server) authorize(peer, grant string, from netip.Addr) (*authz, *wire.E
 	}
 	e := f.find(g.Iss, now)
 	if e == nil || !e.Delegate {
-		return nil, wire.Refuse("unauthorized", "the key that signed this grant may not lend access here; on the host, run axs authorize KEY --delegate")
+		return nil, wire.Refuse("unauthorized", "the key that signed this grant may not lend access here; on the host, run access authorize KEY --delegate")
 	}
 	return &authz{peer: peer, name: e.Name, via: g.Iss, caps: []wire.Caps{e.Caps, g.Caps}}, nil
 }

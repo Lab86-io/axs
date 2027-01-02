@@ -29,7 +29,7 @@ pub struct Paired {
     pub name: String,
 }
 
-/// Introduces this client to a host with the code that `axs pair` shows there.
+/// Introduces this client to a host with the code that `access pair` shows there.
 ///
 /// `at` is `host` or `host:port`, and `name` is what the host should call this
 /// client. If this succeeds, both sides know each other's keys, and nobody in the

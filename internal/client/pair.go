@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // Paired is a machine that proved that it knows the code.
@@ -83,7 +83,7 @@ func Pair(ctx context.Context, id *ident.Identity, at ident.Address, relay ident
 		if a.reached() {
 			return Paired{}, unfinished(addr)
 		}
-		err = &wire.Error{Code: "unreachable", Message: "no axs server answers at " + addr + " (" + err.Error() + ")", Executed: wire.ExecNo, Retry: "after_change"}
+		err = &wire.Error{Code: "unreachable", Message: "no access server answers at " + addr + " (" + err.Error() + ")", Executed: wire.ExecNo, Retry: "after_change"}
 	}
 	out.Addr.Key = key
 	return out, err

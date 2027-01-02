@@ -11,9 +11,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/quicvarint"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/quicvarint"
 )
 
 // AdditionalTransportParametersClient are additional transport parameters that will be added

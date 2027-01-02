@@ -15,7 +15,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-HOME = "https://github.com/Lab86-io/axs"
+HOME = "https://github.com/Lab86-io/access"
 WHAT = "Remote shell for people and agents that survives a lost connection"
 VERSION = sys.argv[1]
 FILES = f"{HOME}/releases/download/v{VERSION}"
@@ -23,7 +23,7 @@ SYSTEMS = ["darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64", "window
 
 
 def program(system):
-    return DIST / f"axs-{system}{'.exe' if system.startswith('windows') else ''}"
+    return DIST / f"access-{system}{'.exe' if system.startswith('windows') else ''}"
 
 
 def sha(b):
@@ -46,28 +46,28 @@ def npm():
     }
     for s in SYSTEMS:
         os, cpu = s.split("-")
-        d = out / f"axs-shell-{s}"
+        d = out / f"access-shell-{s}"
         (d / "bin").mkdir(parents=True)
-        shutil.copy(program(s), d / "bin" / ("axs.exe" if os == "windows" else "axs"))
-        (d / "bin").joinpath("axs.exe" if os == "windows" else "axs").chmod(0o755)
+        shutil.copy(program(s), d / "bin" / ("access.exe" if os == "windows" else "access"))
+        (d / "bin").joinpath("access.exe" if os == "windows" else "access").chmod(0o755)
         write(d / "package.json", {
-            "name": d.name, **about, "description": f"The axs program for {s}. Install axs-shell instead.",
+            "name": d.name, **about, "description": f"The access program for {s}. Install access-shell instead.",
             "os": ["win32" if os == "windows" else os], "cpu": ["x64" if cpu == "amd64" else cpu],
             "files": ["bin"], "preferUnplugged": True,
         })
-        (d / "README.md").write_text(f"The program that [axs-shell](https://www.npmjs.com/package/axs-shell) runs on {s}.\n")
+        (d / "README.md").write_text(f"The program that [access-shell](https://www.npmjs.com/package/access-shell) runs on {s}.\n")
         shutil.copy(ROOT / "LICENSE", d)
-    d = out / "axs-shell"
+    d = out / "access-shell"
     d.mkdir()
     write(d / "package.json", {
-        "name": "axs-shell", **about,
+        "name": "access-shell", **about,
         "keywords": ["ssh", "shell", "terminal", "remote", "quic", "mcp", "agent"],
-        "bin": {"axs": "axs.js"}, "files": ["axs.js"], "engines": {"node": ">=18"},
-        "optionalDependencies": {f"axs-shell-{s}": VERSION for s in SYSTEMS},
+        "bin": {"access": "access.js"}, "files": ["access.js"], "engines": {"node": ">=18"},
+        "optionalDependencies": {f"access-shell-{s}": VERSION for s in SYSTEMS},
     })
-    for f in ["axs.js", "README.md"]:
+    for f in ["access.js", "README.md"]:
         shutil.copy(ROOT / "packaging/npm" / f, d)
-    (d / "axs.js").chmod(0o755)
+    (d / "access.js").chmod(0o755)
     shutil.copy(ROOT / "LICENSE", d)
 
 
@@ -87,19 +87,21 @@ def wheels():
     """Python packages that hold only the program, for uv and pipx."""
     out = fresh("wheels")
     readme = (ROOT / "packaging/npm/README.md").read_text()
-    readme = readme.replace("npm install -g axs-shell", "uv tool install axs-shell    # or: pipx install axs-shell")
-    readme = readme.replace("npx -y axs-shell mcp", "uvx --from axs-shell axs mcp")
+    readme = readme.replace("npm install -g access-shell", "uv tool install access-shell    # or: pipx install access-shell")
+    readme = readme.replace("npx -y access-shell mcp", "uvx --from access-shell access mcp")
     readme = "\n".join(l for l in readme.split("\n") if not l.startswith("npm starts"))
-    stem = f"axs_shell-{VERSION}"
+    # A development wheel uses PEP 440 and cannot contain a hyphen in its version.
+    version = VERSION.removesuffix("-dev") + ".dev0" if VERSION.endswith("-dev") else VERSION
+    stem = f"access_shell-{version}"
     for s in SYSTEMS:
         exe = program(s)
         info = f"{stem}.dist-info"
         files = {
-            f"{stem}.data/scripts/axs{exe.suffix if exe.suffix == '.exe' else ''}": exe.read_bytes(),
+            f"{stem}.data/scripts/access{exe.suffix if exe.suffix == '.exe' else ''}": exe.read_bytes(),
             f"{info}/METADATA": (
-                f"Metadata-Version: 2.4\nName: axs-shell\nVersion: {VERSION}\nSummary: {WHAT}\nLicense-Expression: MIT\nLicense-File: LICENSE\n"
+                f"Metadata-Version: 2.4\nName: access-shell\nVersion: {version}\nSummary: {WHAT}\nLicense-Expression: MIT\nLicense-File: LICENSE\n"
                 f"Project-URL: Homepage, {HOME}\nRequires-Python: >=3.8\nDescription-Content-Type: text/markdown\n\n{readme}").encode(),
-            f"{info}/WHEEL": ("Wheel-Version: 1.0\nGenerator: axs\nRoot-Is-Purelib: false\n" + "".join(f"Tag: py3-none-{t}\n" for t in TAGS[s])).encode(),
+            f"{info}/WHEEL": ("Wheel-Version: 1.0\nGenerator: access\nRoot-Is-Purelib: false\n" + "".join(f"Tag: py3-none-{t}\n" for t in TAGS[s])).encode(),
             f"{info}/licenses/LICENSE": (ROOT / "LICENSE").read_bytes(),
         }
         record = "".join(f"{n},sha256={base64.urlsafe_b64encode(hashlib.sha256(b).digest()).rstrip(b'=').decode()},{len(b)}\n" for n, b in files.items())
@@ -118,9 +120,9 @@ def homebrew():
         lines.append(f"  on_{os} do")
         for cpu, chip in [("arm", "arm64"), ("intel", "amd64")]:
             s = f"{'darwin' if os == 'macos' else 'linux'}-{chip}"
-            lines += [f"    on_{cpu} do", f'      url "{FILES}/axs-{s}"', f'      sha256 "{sha(program(s).read_bytes())}"', "    end"]
+            lines += [f"    on_{cpu} do", f'      url "{FILES}/access-{s}"', f'      sha256 "{sha(program(s).read_bytes())}"', "    end"]
         lines += ["  end", ""]
-    (fresh("homebrew") / "axs.rb").write_text(f'''class Axs < Formula
+    (fresh("homebrew") / "access.rb").write_text(f'''class Access < Formula
   desc "{WHAT}"
   homepage "{HOME}"
   version "{VERSION}"
@@ -128,22 +130,22 @@ def homebrew():
 
 {chr(10).join(lines)}
   def install
-    bin.install Dir["axs-*"].first => "axs"
-    chmod 0755, bin/"axs"
-    generate_completions_from_executable(bin/"axs", "completion")
+    bin.install Dir["access-*"].first => "access"
+    chmod 0755, bin/"access"
+    generate_completions_from_executable(bin/"access", "completion")
   end
 
   def caveats
     <<~EOS
       To let another machine connect to this one:
-        axs pair
+        access pair
       After an upgrade, this restarts the server and ends its open terminals:
-        axs service install
+        access service install
     EOS
   end
 
   test do
-    assert_match version.to_s, shell_output("#{{bin}}/axs version")
+    assert_match version.to_s, shell_output("#{{bin}}/access version")
   end
 end
 ''')

@@ -1,7 +1,7 @@
 package ackhandler
 
 import (
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
 )
 
 // FrameHandler handles the acknowledgement and the loss of a frame.

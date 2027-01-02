@@ -4,7 +4,7 @@
 
 use std::io::{Write, stderr, stdout};
 
-use axs_client::{Client, Command, Stream};
+use access_client::{Client, Command, Stream};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
 )
 
 // Packets that are not QUIC share the port with it. QUIC never starts a packet

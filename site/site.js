@@ -49,7 +49,7 @@ class Screen {
   at(x, y) { this.cursor.style.transform = `translate(${x * 100}%, 0)`; this.cursor.style.top = `${y * 1.38}em`; }
 }
 
-const screens = { ssh: new Screen($('ssh')), axs: new Screen($('axs')) };
+const screens = { ssh: new Screen($('ssh')), access: new Screen($('access')) };
 
 /* The chart: a course with a sounding, in milliseconds, for every ping. */
 const el = (name, attrs, text) => {
@@ -95,21 +95,21 @@ function drawChart({ from, now, pings, cuts, marks }) {
   out.push(el('rect', { x: 0, y: 72, width: w, height: 6, fill: 'none', stroke: 'var(--ink)' }));
   for (const m of marks) {
     if (m.t > now || m.t < from) continue;
-    const top = m.who === 'axs' ? 98 : 117, right = x(m.t) + 190 > w;
-    out.push(el('line', { x1: x(m.t), x2: x(m.t), y1: y(m.t) + 6, y2: top + 1, stroke: `var(--${m.who === 'axs' ? 'live' : 'ssh'})`, 'stroke-width': 2 }));
-    out.push(el('rect', { x: right ? x(m.t) - 178 : x(m.t) + 1, y: top - 14, width: 177, height: 18, fill: 'var(--water)' }));
-    out.push(el('text', { class: 'back', x: x(m.t) + (right ? -7 : 7), y: top, 'text-anchor': right ? 'end' : 'start' }, `${m.who} is back after ${m.after} s`));
+    const top = m.who === 'access' ? 98 : 117, right = x(m.t) + 210 > w;
+    out.push(el('line', { x1: x(m.t), x2: x(m.t), y1: y(m.t) + 6, y2: top + 1, stroke: `var(--${m.who === 'access' ? 'live' : 'ssh'})`, 'stroke-width': 2 }));
+    out.push(el('rect', { x: right ? x(m.t) - 198 : x(m.t) + 1, y: top - 14, width: 197, height: 18, fill: 'var(--water)' }));
+    out.push(el('text', { class: 'back', x: x(m.t) + (right ? -7 : 7), y: top, 'text-anchor': right ? 'end' : 'start' }, `${m.who === 'access' ? 'Access' : 'SSH'} back in ${m.after} s`));
   }
   svg.replaceChildren(...out);
 }
 
 /* Recording */
 let rec, mode = '', t0 = 0, raf = 0, shown = {};
-const ABOUT_REC = 'This is a recording. ssh and axs got the same keys over the same connection: about 120 ms there and back, 5% of packets lost, and no network from second 10 to second 16. We made nine and kept the one where ssh came back in its middle time.';
+const ABOUT_REC = 'This is a recording. SSH and Access received the same keystrokes over a link with a 120 ms round trip, 5% packet loss and no network from second 10 to second 16. This replay uses the median SSH recovery from nine runs of version 0.2.0.';
 const ABOUT_SIM = 'This is a simulation. The delays of your letters over ssh are 72 that we measured on such a connection, and the time to recover follows our measurements below.';
 
 function seek(t) {
-  for (const who of ['ssh', 'axs']) {
+  for (const who of ['ssh', 'access']) {
     const f = rec.frames[who];
     if (!(who in shown) || shown[who] > 0 && f[shown[who] - 1].t > t) { shown[who] = 0; for (let y = 0; y < ROWS; y++) screens[who].row(y, []); }
     const rows = {};
@@ -120,7 +120,7 @@ function seek(t) {
   }
   drawChart({
     from: 0, now: t, pings: rec.pings, cuts: [rec.lost],
-    marks: [['axs', 2], ['ssh', 1]].map(([who, n]) => ({ who, t: rec.lost[1] + rec.back[who], after: rec.back[who].toFixed(n) }))
+    marks: [['access', 2], ['ssh', 1]].map(([who, n]) => ({ who, t: rec.lost[1] + rec.back[who], after: rec.back[who].toFixed(n) }))
   });
 }
 function play() {
@@ -190,7 +190,7 @@ function live() {
   mode = 'live';
   cancelAnimationFrame(raf);
   shown = {};
-  Object.assign(sim, { shells: { ssh: new Shell('ssh'), axs: new Shell('axs') }, cuts: [], pings: [], marks: [], start: performance.now(), line: '' });
+  Object.assign(sim, { shells: { ssh: new Shell('ssh'), access: new Shell('access') }, cuts: [], pings: [], marks: [], start: performance.now(), line: '' });
   $('about').textContent = ABOUT_SIM;
   let next = .5, drawn = 0;
   const step = () => {
@@ -199,7 +199,7 @@ function live() {
     for (; next <= now; next += .5) if (!isCut() && Math.random() > .05) sim.pings.push([next, 95 + Math.round(Math.random() * 40)]);
     const gone = isCut() ? Math.floor(now - sim.cuts[sim.cuts.length - 1][0]) : 0;
     sim.shells.ssh.tick(now, '');
-    sim.shells.axs.tick(now, gone >= 5 ? ` Reconnecting. Last heard ${gone}s ago. Your typing is kept.` : '');
+    sim.shells.access.tick(now, gone >= 5 ? ` Reconnecting. Last heard ${gone}s ago. Your typing is kept.` : '');
     if (now - drawn > .05) { drawn = now; drawChart({ from: Math.max(0, Math.ceil(now - SPAN + 4)), now, pings: sim.pings, cuts: sim.cuts, marks: sim.marks }); }
     raf = requestAnimationFrame(step);
   };
@@ -207,18 +207,18 @@ function live() {
 }
 function press(k) {
   live();
-  const { ssh, axs } = sim.shells, now = clock(), wait = WAITS[sim.typed++ % WAITS.length] / 1000, trip = .1 + Math.random() * .03;
+  const { ssh, access } = sim.shells, now = clock(), wait = WAITS[sim.typed++ % WAITS.length] / 1000, trip = .1 + Math.random() * .03;
   // Whatever is typed without a network is stuck until it returns.
   const held = isCut();
   const add = (sh, late, x) => held ? sh.held.push(x) : sh.add(now + late, x);
-  if (held) for (const s of [ssh, axs]) s.held ||= [];
+  if (held) for (const s of [ssh, access]) s.held ||= [];
   add(ssh, wait, k);
-  axs.add(now, k);
+  access.add(now, k);
   if (k === '\r') {
     const out = { out: run(sim.line) };
     sim.line = '';
     add(ssh, wait + .01, out);
-    add(axs, trip, out);
+    add(access, trip, out);
   } else sim.line = k === '\b' ? sim.line.slice(0, -1) : sim.line + k;
 }
 function toggle() {
@@ -229,13 +229,13 @@ function toggle() {
   if (cut) { sim.cuts.push([now, Infinity]); return; }
   const c = sim.cuts[sim.cuts.length - 1];
   c[1] = now;
-  // Medians: 3.6 s after 5 s, 13.9 s after 20 s. axs: 0.07 s and 0.11 s.
-  const after = { ssh: Math.max(.2, (now - c[0]) * .7), axs: .1 };
+  // Medians: 3.6 s after 5 s, 13.9 s after 20 s. access: 0.07 s and 0.11 s.
+  const after = { ssh: Math.max(.2, (now - c[0]) * .7), access: .1 };
   for (const who in after) {
     const sh = sim.shells[who];
     for (const x of sh.held || []) sh.add(now + after[who], x);
     sh.held = [];
-    sim.marks.push({ who, t: now + after[who], after: after[who].toFixed(who === 'axs' ? 2 : 1) });
+    sim.marks.push({ who, t: now + after[who], after: after[who].toFixed(who === 'access' ? 2 : 1) });
   }
 }
 

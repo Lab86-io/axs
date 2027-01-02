@@ -34,7 +34,7 @@ pub struct Found {
     /// The key that it claims to have.
     #[serde(deserialize_with = "key")]
     pub key: PublicKey,
-    /// Its software, such as `axs/0.5.0`.
+    /// Its software, such as `access/0.5.0`.
     #[serde(default, deserialize_with = "safe")]
     pub software: String,
     /// Whether it waits for a pairing code now. See [`pair`](crate::pair).
@@ -116,7 +116,7 @@ mod tests {
     fn answers() {
         let key = crate::Identity::generate().unwrap().public_key();
         let answer = |nonce: &str, json: &str| [b"\x01axs who 0\n", nonce.as_bytes(), json.as_bytes()].concat();
-        let json = format!(r#"{{"name":"ro\u001bbot","key":"{key}","software":"axs/9","pairing":true,"new":1}}"#);
+        let json = format!(r#"{{"name":"ro\u001bbot","key":"{key}","software":"access/9","pairing":true,"new":1}}"#);
         let expect = answer("12345678", "");
         let f = read(&answer("12345678", &json), &expect, nowhere()).unwrap();
         assert_eq!((f.name.as_str(), f.key, f.pairing), ("robot", key, true));

@@ -4,7 +4,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use axs_client::*;
+use access_client::*;
 use common::{Host, Proxy, Relay, echo, impatient, sink, until};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -105,7 +105,7 @@ async fn commands() -> Res {
         assert_eq!((e.code.as_str(), e.executed), ("bad_cwd", Executed::No));
 
         let info = c.info().await?;
-        assert!(info.version.starts_with("axs/") && info.caps[0].ops == ["*"]);
+        assert!(info.version.starts_with("access/") && info.caps[0].ops == ["*"]);
         c.close().await;
         assert_eq!(c.transport().await, None);
         assert!(c.exec(&Command::new("true")).await?.success(), "it connects again");
@@ -219,7 +219,7 @@ async fn files() -> Res {
     std::fs::create_dir(&dir)?;
     (0..2345).for_each(|i| std::fs::write(at(&format!("{i:04}")), "").unwrap());
     let list = c.list_dir(dir.to_str().unwrap()).await?;
-    let old = c.info().await?.version.starts_with("axs/0.3");
+    let old = c.info().await?.version.starts_with("access/0.3");
     assert_eq!((list.entries.len(), list.more), if old { (1000, 1345) } else { (2345, 0) });
     Ok(())
 }
@@ -371,7 +371,7 @@ async fn a_revoked_key_says_nothing_about_the_past() -> Res {
     let c = host.client_at(relay.port, quic());
     let gone = async {
         until("the command runs", || host.dir.join("ran").exists()).await;
-        host.axs(&["revoke", &c.public_key().to_string()]);
+        host.access(&["revoke", &c.public_key().to_string()]);
         relay.cut();
     };
     let cmd = Command::script("echo ran > ran; sleep 5");
@@ -390,7 +390,7 @@ async fn the_wrong_host_gets_nothing() -> Res {
     for (transport, early_data) in [(Transport::Quic, true), (Transport::Tcp, true), (Transport::Auto, false)] {
         let id = Identity::generate()?;
         for h in [&host, &other] {
-            h.axs(&["authorize", &id.public_key().to_string()]);
+            h.access(&["authorize", &id.public_key().to_string()]);
         }
         // The other host answers where we look for this one.
         let address = Address::new(host.address.key(), &other.at().to_string())?;
@@ -414,7 +414,7 @@ async fn a_host_that_changes_its_key() -> Res {
     let c = host.client(Transport::Quic);
     c.exec(&Command::new("true")).await?;
     c.close().await;
-    std::fs::remove_file(host.dir.join(".axs/server/host_key"))?;
+    std::fs::remove_file(host.dir.join(".access/server/host_key"))?;
     host.restart();
     let e = c.exec(&Command::script("echo ran > ran")).await.unwrap_err();
     assert_eq!((e.code.as_str(), e.executed), ("host_key_mismatch", Executed::No));
@@ -514,8 +514,8 @@ async fn udp_that_stops_working() -> Res {
 #[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn through_another_command() -> Res {
     let host = host!();
-    let bin = std::env::var("AXS_BIN").unwrap_or_else(|_| format!("{}/axs", env!("CARGO_TARGET_TMPDIR")));
-    let via = ["env", &format!("AXS_HOME={}", host.dir.join(".axs").display()), &bin, "pipe"].map(str::to_owned);
+    let bin = std::env::var("ACCESS_BIN").unwrap_or_else(|_| format!("{}/access", env!("CARGO_TARGET_TMPDIR")));
+    let via = ["env", &format!("ACCESS_HOME={}", host.dir.join(".access").display()), &bin, "pipe"].map(str::to_owned);
     // Port 1 shows that only the command is used.
     let c = host.client_at(1, Options { via: via.into(), ..impatient() });
     assert_eq!(text(c.exec(&Command::new("echo").arg("hi")).await?.stdout.as_ref()), "hi\n");
@@ -532,7 +532,7 @@ async fn discovery() -> Res {
     let found = who(&[host.at(), nobody], Duration::from_millis(500)).await?;
     assert_eq!(found.len(), 1);
     assert_eq!((found[0].key, found[0].at, found[0].pairing), (host.address.key(), host.at(), false));
-    assert!(found[0].software.starts_with("axs/") && !found[0].name.is_empty());
+    assert!(found[0].software.starts_with("access/") && !found[0].name.is_empty());
     Ok(())
 }
 
@@ -891,25 +891,25 @@ async fn broken_tunnels() -> Res {
 
 /// Both clients use the same files.
 #[tokio::test(flavor = "multi_thread")]
-async fn files_shared_with_axs() -> Res {
+async fn files_shared_with_access() -> Res {
     let host = host!();
-    let home = Home::at(host.dir.join(".axs"));
+    let home = Home::at(host.dir.join(".access"));
     let ours = home.identity()?;
-    assert_eq!(host.axs(&["id"]).trim(), ours.public_key().to_string(), "axs reads our key");
-    std::fs::remove_file(host.dir.join(".axs/id_ed25519"))?;
-    let theirs = host.axs(&["id"]);
+    assert_eq!(host.access(&["id"]).trim(), ours.public_key().to_string(), "access reads our key");
+    std::fs::remove_file(host.dir.join(".access/id_ed25519"))?;
+    let theirs = host.access(&["id"]);
     assert_eq!(home.identity()?.public_key().to_string(), theirs.trim(), "we read theirs");
 
     let address = host.address.to_string();
-    host.axs(&["host", "add", "robot", &address]);
-    host.axs(&["host", "add", "far", &address, "--", "ssh", "far", "axs", "pipe"]);
+    host.access(&["host", "add", "robot", &address]);
+    host.access(&["host", "add", "far", &address, "--", "ssh", "far", "access", "pipe"]);
     assert_eq!(home.host("robot")?.address, host.address);
-    assert_eq!(home.host("far")?.via, ["ssh", "far", "axs", "pipe"]);
+    assert_eq!(home.host("far")?.via, ["ssh", "far", "access", "pipe"]);
     assert!(home.host("nobody").unwrap_err().is("unknown_host"));
 
-    host.axs(&["authorize", theirs.trim()]);
+    host.access(&["authorize", theirs.trim()]);
     let c = Client::new(home.identity()?, home.host("robot")?.address, quic());
-    assert!(c.info().await?.version.starts_with("axs/"));
+    assert!(c.info().await?.version.starts_with("access/"));
     Ok(())
 }
 
@@ -919,7 +919,7 @@ async fn read_only_recovery() -> Res {
     let owner = host.client(Transport::Quic);
     let id = Identity::generate()?;
     let key = id.public_key();
-    host.axs(&["authorize", &key.to_string(), "--op", "job.observe"]);
+    host.access(&["authorize", &key.to_string(), "--op", "job.observe"]);
     let reader = Client::new(id, host.address.clone(), Options { transport: Transport::Tcp, ..impatient() });
     assert!(reader.info().await?.features.iter().any(|f| f == "job.observe"));
     let job = owner.exec(&Command::script("echo hello")).await?.job;

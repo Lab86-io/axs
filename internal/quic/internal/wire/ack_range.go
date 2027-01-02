@@ -1,6 +1,6 @@
 package wire
 
-import "github.com/Lab86-io/axs/internal/quic/internal/protocol"
+import "github.com/Lab86-io/access/internal/quic/internal/protocol"
 
 // AckRange is an ACK range
 type AckRange struct {

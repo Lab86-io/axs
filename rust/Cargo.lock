@@ -43,8 +43,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "axs-client"
-version = "0.5.2"
+name = "access-client"
+version = "0.6.0-dev"
 dependencies = [
  "argon2",
  "aws-lc-rs",

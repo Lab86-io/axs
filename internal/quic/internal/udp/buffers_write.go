@@ -9,7 +9,7 @@ import (
 	"net"
 	"syscall"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
 )
 
 func setSendBuffer(c net.PacketConn) error {

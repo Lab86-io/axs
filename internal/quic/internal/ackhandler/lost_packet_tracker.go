@@ -4,8 +4,8 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
 )
 
 const maxTrackedLostPackets = 64

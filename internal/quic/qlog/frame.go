@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"unicode/utf8"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter/jsontext"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter/jsontext"
 )
 
 type Frame struct {

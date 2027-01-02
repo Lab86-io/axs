@@ -9,16 +9,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/relay"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/relay"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // Relaying is the relay that the owner of this machine chose. The command line
 // writes it to a file, and a running server follows it.
 type Relaying struct {
-	Relay string `json:"relay"` // axs:// address, or "off"
+	Relay string `json:"relay"` // access:// address, or "off"
 }
 
 func relayPath(state string) string { return filepath.Join(state, "relay.json") }
@@ -131,7 +131,7 @@ func (s *Server) ServeRelay(ctx context.Context) {
 			stuck = ""
 		} else if err.Error() != stuck {
 			stuck = err.Error()
-			s.logf("relay: could not go back to the choice from before axs pair: %v", err)
+			s.logf("relay: could not go back to the choice from before access pair: %v", err)
 		}
 		var mod time.Time
 		if st, err := os.Stat(relayPath(s.state)); err == nil {

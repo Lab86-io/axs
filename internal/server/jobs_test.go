@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func TestListIsTheNewestOfAll(t *testing.T) {
@@ -88,7 +88,7 @@ func TestListWaitsForStarts(t *testing.T) {
 
 // TestHold is not a test. It is the program that the jobs below run.
 func TestHold(t *testing.T) {
-	if os.Getenv("AXS_TEST_HOLD") == "" {
+	if os.Getenv("ACCESS_TEST_HOLD") == "" {
 		t.Skip("only for other tests")
 	}
 	io.Copy(io.Discard, os.Stdin)
@@ -114,7 +114,7 @@ func jobServer(t *testing.T) (*Server, *wire.ExecParams) {
 		}
 	})
 	return s, &wire.ExecParams{Argv: []string{exe, "-test.run=^TestHold$"}, Cwd: t.TempDir(), Stdin: true,
-		Env: map[string]string{"AXS_TEST_HOLD": "1"}}
+		Env: map[string]string{"ACCESS_TEST_HOLD": "1"}}
 }
 
 // counted checks the counter against a scan, which is what it replaced.
@@ -191,7 +191,7 @@ func TestFailedStartsFreeTheirPlace(t *testing.T) {
 	a := limited("a")
 	badCwd, noProgram := *p, *p
 	badCwd.Cwd = filepath.Join(p.Cwd, "missing")
-	noProgram.Argv = []string{"axs-no-such-program"}
+	noProgram.Argv = []string{"access-no-such-program"}
 	for want, p := range map[string]*wire.ExecParams{"bad_cwd": &badCwd, "not_found": &noProgram} {
 		for _, again := range []bool{false, true} {
 			if _, replayed, e := s.startJob(a, want, nil, p); e == nil || e.Code != want || replayed != again {

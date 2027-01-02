@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const (
@@ -82,7 +82,7 @@ func (k *copier) failed(path string, err error) {
 			return
 		case "bad_request":
 			if strings.Contains(we.Message, "unknown field") {
-				k.cancel(wire.Refuse("bad_version", "the axs on that machine is too old for this; update it there"))
+				k.cancel(wire.Refuse("bad_version", "the access on that machine is too old for this; update it there"))
 				return
 			}
 		}
@@ -357,7 +357,7 @@ func (k *copier) fetch(from, to string, e wire.Entry) {
 		size = 0
 	}
 	k.file(from, size, func() error {
-		f, err := os.CreateTemp(filepath.Dir(to), ".axs-*.tmp")
+		f, err := os.CreateTemp(filepath.Dir(to), ".access-*.tmp")
 		if err != nil {
 			return err
 		}

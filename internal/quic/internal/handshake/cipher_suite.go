@@ -8,7 +8,7 @@ import (
 	"crypto/tls"
 	"fmt"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
 
 	"golang.org/x/crypto/chacha20poly1305"
 )

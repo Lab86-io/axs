@@ -9,11 +9,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/quic"
-	"github.com/Lab86-io/axs/internal/tailnet"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/quic"
+	"github.com/Lab86-io/access/internal/tailnet"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // address returns the bare IP of a network address, or the zero value.
@@ -96,7 +96,7 @@ func (s *Server) join(c *conn, peer string, req *wire.Request) *wire.Error {
 		if errors.As(err, &km) {
 			return wire.Refuse("unauthorized", "a different key answered at %s", c.from)
 		}
-		return wire.Refuse("join_failed", "%s could not be called back to check that the request came from it; a firewall there may block axs", d.Name)
+		return wire.Refuse("join_failed", "%s could not be called back to check that the request came from it; a firewall there may block access", d.Name)
 	}
 	nc.Close()
 	err = EditAuth(s.authPath(), func(f *AuthFile) error {

@@ -1,12 +1,12 @@
-//! A client for AXS, a remote shell for programs. It runs commands, shows
+//! A client for Access, a remote shell for programs. It runs commands, shows
 //! terminals, moves files and opens connections on other machines. All of it
 //! survives lost connections, and nothing runs twice.
 //!
 //! ```no_run
-//! use axs_client::{Client, Command};
+//! use access_client::{Client, Command};
 //!
-//! # async fn example() -> Result<(), axs_client::Error> {
-//! let robot = Client::open("robot")?; // a name from ~/.axs/hosts.json, or axs://KEY@host:port
+//! # async fn example() -> Result<(), access_client::Error> {
+//! let robot = Client::open("robot")?; // a name from ~/.access/hosts.json, or access://KEY@host:port
 //! let result = robot.exec(&Command::new("uname").arg("-a")).await?;
 //! println!("{}", result.stdout.unwrap_or_default().text());
 //!

@@ -3,8 +3,8 @@ package wire
 import (
 	"fmt"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/quicvarint"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/quicvarint"
 )
 
 // A StreamsBlockedFrame is a STREAMS_BLOCKED frame

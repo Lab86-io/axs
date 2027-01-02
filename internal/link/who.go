@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// A "who" packet asks whether an AXS server is at an address. It shares the
+// A "who" packet asks whether an Access server is at an address. It shares the
 // server's UDP port, since QUIC never sends a packet that starts with a zero
 // bit pair. The answer is never longer than the question, so a server cannot be
 // used to flood someone else.

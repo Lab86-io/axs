@@ -3,13 +3,13 @@ package quic
 import (
 	"sync"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/ackhandler"
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils/minheap"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils/ringbuffer"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
-	"github.com/Lab86-io/axs/internal/quic/quicvarint"
+	"github.com/Lab86-io/access/internal/quic/internal/ackhandler"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/utils/minheap"
+	"github.com/Lab86-io/access/internal/quic/internal/utils/ringbuffer"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/quicvarint"
 )
 
 const maxPathResponses = 256

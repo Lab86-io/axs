@@ -9,22 +9,22 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use axs_client::{Address, Client, Identity, Options, Transport};
+use access_client::{Address, Client, Identity, Options, Transport};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
-/// The server to test against: `$AXS_BIN`, or one built from the repository.
+/// The server to test against: `$ACCESS_BIN`, or one built from the repository.
 fn binary() -> Option<&'static Path> {
     static BIN: OnceLock<Option<PathBuf>> = OnceLock::new();
     let find = || {
-        if let Some(p) = std::env::var_os("AXS_BIN") {
+        if let Some(p) = std::env::var_os("ACCESS_BIN") {
             let p = PathBuf::from(p);
-            assert!(p.is_file(), "AXS_BIN is {}, which is not a file", p.display());
+            assert!(p.is_file(), "ACCESS_BIN is {}, which is not a file", p.display());
             return Some(p);
         }
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(if cfg!(windows) { "axs.exe" } else { "axs" });
-        let built = Command::new("go").args(["build", "-o"]).arg(&out).arg("./cmd/axs").current_dir(repo).status();
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(if cfg!(windows) { "access.exe" } else { "access" });
+        let built = Command::new("go").args(["build", "-o"]).arg(&out).arg("./cmd/access").current_dir(repo).status();
         built.is_ok_and(|s| s.success()).then_some(out)
     };
     BIN.get_or_init(find).as_deref()
@@ -42,11 +42,14 @@ impl Host {
     pub fn start() -> Option<Host> {
         static N: AtomicU32 = AtomicU32::new(0);
         let Some(_) = binary() else {
-            eprintln!("SKIPPED: set AXS_BIN, or install Go to build the server from the repository");
+            eprintln!("SKIPPED: set ACCESS_BIN, or install Go to build the server from the repository");
             return None;
         };
-        let dir =
-            std::env::temp_dir().join(format!("axs-rust-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!(
+            "access-rust-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let (child, address) = serve(&dir, "127.0.0.1:0");
         Some(Host { dir, child, address })
@@ -59,18 +62,18 @@ impl Host {
         (self.child, self.address) = serve(&self.dir, &format!("127.0.0.1:{}", self.address.port()));
     }
 
-    /// Runs `axs` as the owner of the host.
-    pub fn axs(&self, args: &[&str]) -> String {
+    /// Runs `access` as the owner of the host.
+    pub fn access(&self, args: &[&str]) -> String {
         let out = command(&self.dir).args(args).output().unwrap();
-        assert!(out.status.success(), "axs {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "access {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).unwrap()
     }
 
-    /// Runs `axs pair`, which shows a code for as long as it runs.
+    /// Runs `access pair`, which shows a code for as long as it runs.
     pub fn show_code(&self) -> Shown {
         let mut child = command(&self.dir).arg("pair").stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        let code = lines.find_map(|l| Some(l.unwrap().trim().strip_prefix("axs pair ")?.to_owned())).unwrap();
+        let code = lines.find_map(|l| Some(l.unwrap().trim().strip_prefix("access pair ")?.to_owned())).unwrap();
         Shown { code, child, _out: lines }
     }
 
@@ -81,7 +84,7 @@ impl Host {
     /// Makes a client that the host lets in, which reaches it through `port`.
     pub fn client_at(&self, port: u16, options: Options) -> Client {
         let id = Identity::generate().unwrap();
-        self.axs(&["authorize", &id.public_key().to_string()]);
+        self.access(&["authorize", &id.public_key().to_string()]);
         Client::new(id, Address::new(self.address.key(), &format!("127.0.0.1:{port}")).unwrap(), options)
     }
 
@@ -122,13 +125,13 @@ pub fn impatient() -> Options {
     Options { idle_timeout: Duration::from_millis(1500), ..Options::default() }
 }
 
-/// `axs` with a home folder of its own, far away from the real one.
+/// `access` with a home folder of its own, far away from the real one.
 fn command(dir: &Path) -> Command {
     let mut c = Command::new(binary().unwrap());
     c.env("HOME", dir)
         .env("USERPROFILE", dir)
-        .env("AXS_HOME", dir.join(".axs"))
-        .env("AXS_RELAY", "off")
+        .env("ACCESS_HOME", dir.join(".access"))
+        .env("ACCESS_RELAY", "off")
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .current_dir(dir);

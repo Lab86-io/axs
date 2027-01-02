@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func TestSnapshotPages(t *testing.T) {

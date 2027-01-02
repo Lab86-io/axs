@@ -25,15 +25,15 @@ jobs:
           go-version-file: go.mod
           cache: false
       # "go install" takes the version from the source, so it has to agree.
-      - run: test "$(go run ./cmd/axs version)" = "axs/${VERSION#v}" && grep -qx "version = \"${VERSION#v}\"" rust/Cargo.toml
+      - run: test "$(go run ./cmd/access version)" = "access/${VERSION#v}" && grep -qx "version = \"${VERSION#v}\"" rust/Cargo.toml
       - run: go test ./...
       - run: scripts/build.sh "${VERSION#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
       - run: packaging/build.sh "${VERSION#v}"
       # Anyone can check where a file came from with "gh attestation verify".
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/axs-*
-      - run: gh release create "$VERSION" --verify-tag --generate-notes dist/axs-* dist/install.* dist/homebrew/axs.rb dist/SHA256SUMS
+          subject-path: dist/access-*
+      - run: gh release create "$VERSION" --verify-tag --generate-notes dist/access-* dist/install.* dist/homebrew/access.rb dist/SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -74,9 +74,9 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --use --driver docker-container
           docker buildx build --push --platform linux/amd64,linux/arm64 -f packaging/Dockerfile \
-            -t ghcr.io/lab86-io/axs:latest -t "ghcr.io/lab86-io/axs:${VERSION#v}" \
-            --annotation "index:org.opencontainers.image.source=https://github.com/Lab86-io/axs" \
-            --label org.opencontainers.image.source=https://github.com/Lab86-io/axs .
+            -t ghcr.io/lab86-io/access:latest -t "ghcr.io/lab86-io/access:${VERSION#v}" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/Lab86-io/access" \
+            --label org.opencontainers.image.source=https://github.com/Lab86-io/access .
         env:
           TOKEN: ${{ github.token }}
 
@@ -97,10 +97,10 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      # The programs first, because axs-shell asks for them.
+      # The programs first, because access-shell asks for them.
       - run: |
-          chmod +x dist/npm/*/bin/* dist/npm/axs-shell/axs.js
-          for p in dist/npm/axs-shell-* dist/npm/axs-shell; do npm publish --access public "./$p"; done
+          chmod +x dist/npm/*/bin/* dist/npm/access-shell/access.js
+          for p in dist/npm/access-shell-* dist/npm/access-shell; do npm publish --access public "./$p"; done
 
   pypi:
     needs: release

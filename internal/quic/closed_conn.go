@@ -5,8 +5,8 @@ import (
 	"net"
 	"sync/atomic"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/udp"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/udp"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
 )
 
 // A closedLocalConn is a connection that we closed locally.

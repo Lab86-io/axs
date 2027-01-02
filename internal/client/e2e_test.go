@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func sh(s string) wire.ExecParams { return wire.ExecParams{Argv: []string{"/bin/sh", "-c", s}} }

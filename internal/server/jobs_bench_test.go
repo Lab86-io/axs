@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // This file uses nothing newer than v0.5.2, so the same benchmarks can run on

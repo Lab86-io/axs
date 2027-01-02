@@ -3,14 +3,14 @@ package server
 import (
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func (s *Server) share(r reply, a *authz, req *wire.Request, p wire.ShareParams) *wire.Error {
 	key, err := ident.Parse(p.Reader)
 	if err != nil || ident.Format(key) != p.Reader {
-		return wire.Refuse("bad_request", "reader must be a public key from axs id")
+		return wire.Refuse("bad_request", "reader must be a public key from access id")
 	}
 	grant := req.Op == "job.share"
 	if grant && (p.TTLms < 1000 || p.TTLms > 86400000) || !grant && p.TTLms != 0 {

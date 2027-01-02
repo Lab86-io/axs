@@ -4,8 +4,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
 )
 
 // ParseShortHeader parses a short header packet.

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func tty(script string) *wire.ExecParams {
@@ -414,7 +414,7 @@ func TestAgentDrivesTerminal(t *testing.T) {
 
 func TestShowNeedsToken(t *testing.T) {
 	_, c, _ := setup(t)
-	l := goLive(t, c, tty(`read x; printf '\033]7422;show;wrong;/bad\007\033]7422;show;%s;/good\007' "$AXS_SHOW"; printf '\033]52;c;aGk=\007'; read x`))
+	l := goLive(t, c, tty(`read x; printf '\033]7422;show;wrong;/bad\007\033]7422;show;%s;/good\007' "$ACCESS_SHOW"; printf '\033]52;c;aGk=\007'; read x`))
 	l.Input([]byte("\r"))
 	got := map[string]string{}
 	for len(got) < 2 {

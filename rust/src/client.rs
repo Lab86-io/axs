@@ -37,7 +37,7 @@ pub struct Options {
     /// Which way to reach the host.
     pub transport: Transport,
     /// A command whose input and output reach the host, such as
-    /// `ssh robot axs pipe`. If it is set, nothing else is tried.
+    /// `ssh robot access pipe`. If it is set, nothing else is tried.
     pub via: Vec<String>,
     /// Permissions that another key lent to this one.
     pub grant: Option<String>,
@@ -108,8 +108,8 @@ impl std::fmt::Debug for Inner {
 }
 
 impl Client {
-    /// Makes a client for a saved host or an `axs://` address, with this user's
-    /// key from `~/.axs`. It does not connect yet.
+    /// Makes a client for a saved host or an `access://` address, with this user's
+    /// key from `~/.access`. It does not connect yet.
     pub fn open(name: &str) -> Result<Client, Error> {
         let home = Home::user()?;
         let host = home.host(name)?;

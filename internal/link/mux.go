@@ -498,7 +498,7 @@ func (s *muxStream) SetReadDeadline(t time.Time) error {
 }
 
 // DialTCP connects with TLS over TCP, or over the stdio of a command such as
-// "ssh host axs pipe" when via is set.
+// "ssh host access pipe" when via is set.
 func DialTCP(ctx context.Context, addr string, via []string, t *tls.Config) (Conn, error) {
 	var nc net.Conn
 	var err error

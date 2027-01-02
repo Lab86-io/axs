@@ -1,4 +1,4 @@
-# Publishes https://lab86-io.github.io/axs/: the website, the apt and dnf
+# Publishes https://lab86-io.github.io/access/: the website, the apt and dnf
 # repositories with the latest release, and the Scoop manifest. A release starts it.
 name: pages
 on:
@@ -34,9 +34,9 @@ jobs:
           gh release download "$version" -D files -p '*.deb' -p '*.rpm' -p '*.exe' -p SHA256SUMS
           (cd files && sha256sum --check --ignore-missing SHA256SUMS)
           scripts/site.sh dist/site
-          packaging/repos.sh files dist/site https://lab86-io.github.io/axs
+          packaging/repos.sh files dist/site https://lab86-io.github.io/access
           mkdir -p dist/site/scoop
-          python3 packaging/scoop.py "${version#v}" files > dist/site/scoop/axs.json
+          python3 packaging/scoop.py "${version#v}" files > dist/site/scoop/access.json
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}

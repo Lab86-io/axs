@@ -111,7 +111,7 @@ func TestHistoryReachesNativeScrollback(t *testing.T) {
 	hs := host(t, 40, 10)
 	outer := cvt.NewEmulator(40, 10)
 	go io.Copy(io.Discard, outer)
-	outer.WriteString("before\r\n$ axs shell box")
+	outer.WriteString("before\r\n$ access shell box")
 	p := &Painter{W: 40, H: 10}
 	outer.Write(p.Start())
 	st, seen := New(40, 10), int64(0)
@@ -140,7 +140,7 @@ func TestHistoryReachesNativeScrollback(t *testing.T) {
 		got = append(got, newRow(c).Text())
 	}
 	all := strings.Join(got, "\n")
-	if !strings.HasPrefix(all, "before\n$ axs shell box") {
+	if !strings.HasPrefix(all, "before\n$ access shell box") {
 		t.Fatalf("lost earlier content: %q", all[:60])
 	}
 	i := strings.Index(all, "line 0")

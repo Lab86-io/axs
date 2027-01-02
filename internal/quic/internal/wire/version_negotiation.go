@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
 )
 
 // ParseVersionNegotiationPacket parses a Version Negotiation packet.

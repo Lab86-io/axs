@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter/jsontext"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter/jsontext"
 )
 
 // Trace represents a qlog trace that can have multiple event producers.

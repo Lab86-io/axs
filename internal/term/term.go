@@ -14,9 +14,9 @@ import (
 
 	xterm "golang.org/x/term"
 
-	"github.com/Lab86-io/axs/internal/client"
-	"github.com/Lab86-io/axs/internal/screen"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/client"
+	"github.com/Lab86-io/access/internal/screen"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // Options adjusts a session. The functions may be nil.
@@ -58,7 +58,7 @@ func Size() wire.PTY {
 
 // SupportsImages guesses from the environment whether kitty graphics work.
 func SupportsImages() bool {
-	switch os.Getenv("AXS_IMAGES") {
+	switch os.Getenv("ACCESS_IMAGES") {
 	case "kitty":
 		return true
 	case "off":

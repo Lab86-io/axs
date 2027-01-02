@@ -4,7 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func TestCapacityLinux(t *testing.T) {
@@ -12,10 +12,10 @@ func TestCapacityLinux(t *testing.T) {
 	put := func(name, text string) { files[name] = &fstest.MapFile{Data: []byte(text + "\n")} }
 	put("proc/loadavg", "2.34 2.00 1.90 1/100 15")
 	put("proc/meminfo", "MemTotal:     8388608 kB\nMemAvailable: 4194304 kB")
-	put("proc/self/cgroup", "0::/users/axs")
-	put("sys/fs/cgroup/users/axs/memory.current", "1073741824")
-	put("sys/fs/cgroup/users/axs/memory.max", "4294967296")
-	put("sys/fs/cgroup/users/axs/memory.high", "max")
+	put("proc/self/cgroup", "0::/users/access")
+	put("sys/fs/cgroup/users/access/memory.current", "1073741824")
+	put("sys/fs/cgroup/users/access/memory.max", "4294967296")
+	put("sys/fs/cgroup/users/access/memory.high", "max")
 	put("sys/fs/cgroup/users/memory.current", "3221225472")
 	put("sys/fs/cgroup/users/memory.high", "4294967296")
 	check := func(want int64) {
@@ -29,7 +29,7 @@ func TestCapacityLinux(t *testing.T) {
 	check(1024) // parent's soft limit
 	put("sys/fs/cgroup/users/memory.high", "max")
 	check(3072) // service's hard limit
-	put("sys/fs/cgroup/users/axs/memory.current", "4294967297")
+	put("sys/fs/cgroup/users/access/memory.current", "4294967297")
 	check(0)
 	put("proc/self/cgroup", "0::/")
 	check(4096)

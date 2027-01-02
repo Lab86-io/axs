@@ -1,11 +1,14 @@
 package client
 
 import (
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func TestCrossMachineRecovery(t *testing.T) {
@@ -18,7 +21,11 @@ func TestCrossMachineRecovery(t *testing.T) {
 	keys := []server.AuthEntry{{Key: owner.Pub, Caps: wire.Caps{Ops: []string{"exec"}}}, {Key: reader.Pub, Caps: caps}, {Key: other.Pub, Caps: caps}}
 	h := startHost(t, keys...)
 	c, r, o := h.client(owner, ""), h.client(reader, ""), h.client(other, "")
-	j := mustExec(t, c, wire.ExecParams{Argv: []string{"sh", "-c", "echo live; sleep 1; echo done >&2; exit 7"}, View: wire.View{WaitMs: 1}})
+	release := filepath.Join(t.TempDir(), "release")
+	j := mustExec(t, c, wire.ExecParams{
+		Argv:      []string{"sh", "-c", `echo live; while [ ! -f "$1" ]; do sleep 0.1; done; echo done >&2; exit 7`, "sh", release},
+		TimeoutMs: 20000, View: wire.View{WaitMs: 1},
+	})
 	otherJob := mustExec(t, c, wire.ExecParams{Argv: []string{"echo", "other"}})
 	ctx := ctxT(t)
 	observe := func(c *Client, id string) (wire.JobResult, error) {
@@ -45,7 +52,10 @@ func TestCrossMachineRecovery(t *testing.T) {
 		wantCode(t, change(c, "share", reader.Pub, ttl), "bad_request")
 	}
 	wantCode(t, change(c, "share", "invalid", 3000), "bad_request")
-	if err := change(c, "share", reader.Pub, 60000); err != nil {
+	shareID := NewID()
+	share := wire.ShareParams{Job: j.Job, Reader: reader.Pub, TTLms: 60000}
+	var first wire.ShareResult
+	if err := c.CallID(ctx, shareID, "job.share", share, 0, nil, &first, nil); err != nil {
 		t.Fatal(err)
 	}
 	c.Close()
@@ -58,6 +68,9 @@ func TestCrossMachineRecovery(t *testing.T) {
 	wantCode(t, err, "forbidden")
 	for _, op := range []string{"job.wait", "job.list", "job.signal", "job.input", "job.attach", "job.read", "job.share", "job.unshare"} {
 		wantCode(t, r.Call(ctx, op, wire.JobParams{Job: j.Job}, 0, nil, nil, nil), "forbidden")
+	}
+	if err := os.WriteFile(release, nil, 0600); err != nil {
+		t.Fatal(err)
 	}
 	for {
 		x, err := observe(r, j.Job)
@@ -75,6 +88,12 @@ func TestCrossMachineRecovery(t *testing.T) {
 	c = h.client(owner, "")
 	if err := change(c, "unshare", reader.Pub, 0); err != nil {
 		t.Fatal(err)
+	}
+	denied(r, j.Job)
+	// Redelivery following an uncertain reply must not restore a revoked share.
+	var again wire.ShareResult
+	if err := c.CallID(ctx, shareID, "job.share", share, 0, nil, &again, nil); err != nil || again != first {
+		t.Fatalf("repeated receipt: %+v %v", again, err)
 	}
 	denied(r, j.Job)
 	if err := change(c, "share", reader.Pub, 60000); err != nil {

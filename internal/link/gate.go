@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/quic"
 )
 
 // Wide is how many times as much a /48 of IPv6 may have as one address.

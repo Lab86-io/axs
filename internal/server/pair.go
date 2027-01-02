@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const (
@@ -104,7 +104,7 @@ func UndoRelay(state, code string) error {
 	})
 }
 
-// cleanUp closes a code when axs pair should have and did not, because it was
+// cleanUp closes a code when access pair should have and did not, because it was
 // killed.
 func cleanUp(state string) error {
 	if p := LastPairing(state); p != nil && time.Now().Unix() > p.Expires+1 {
@@ -135,7 +135,7 @@ func (s *Server) pairing() *Pairing {
 	return nil
 }
 
-var errNotPairing = wire.Refuse("not_pairing", "no code is open on this machine; run axs pair there to get one")
+var errNotPairing = wire.Refuse("not_pairing", "no code is open on this machine; run access pair there to get one")
 
 // pair trades keys with a client that knows the open code.
 func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wire.Error) {

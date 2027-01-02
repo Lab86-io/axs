@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func write(t *testing.T, p string, b []byte, mode os.FileMode) {
@@ -130,7 +130,7 @@ func TestCopyLeavesOutWhatItCannot(t *testing.T) {
 	if b, _ := os.ReadFile(base + "/down/link"); string(b) != "ok" {
 		t.Errorf("link has %q", b)
 	}
-	if l, _ := filepath.Glob(base + "/*/.axs-*"); len(l) > 0 {
+	if l, _ := filepath.Glob(base + "/*/.access-*"); len(l) > 0 {
 		t.Error("left behind:", l)
 	}
 	if err := c.Download(ctxT(t), src+"/nope", base+"/nope", n); err == nil {

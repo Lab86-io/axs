@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const (
@@ -313,7 +313,7 @@ func (s *Server) stage(v view, q *wire.FSParams, body io.Reader) (*staged, *wire
 			return nil, fsErr(err)
 		}
 	}
-	tmp := filepath.Join(filepath.Dir(path), ".axs-"+rand.Text()[:12]+".tmp")
+	tmp := filepath.Join(filepath.Dir(path), ".access-"+rand.Text()[:12]+".tmp")
 	f, err := v.openFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, fsErr(err)

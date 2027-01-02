@@ -1,4 +1,4 @@
-//! Keys, addresses, certificates and the files in `~/.axs`.
+//! Keys, addresses, certificates and the files in `~/.access`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -240,7 +240,7 @@ impl ServerCertVerifier for Pin {
         _: &CertificateDer<'_>,
         _: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Err(rustls::Error::General("AXS needs TLS 1.3".into()))
+        Err(rustls::Error::General("Access needs TLS 1.3".into()))
     }
 
     fn verify_tls13_signature(
@@ -275,7 +275,7 @@ fn self_signed(pair: &Ed25519KeyPair, public: &[u8; 32]) -> Vec<u8> {
     sequence(&[&signed, ED25519, &[0x03, 0x41, 0x00], signature.as_ref()])
 }
 
-/// Where a host is and which key it has: `axs://KEY@host:port`.
+/// Where a host is and which key it has: `access://KEY@host:port`.
 ///
 /// The key is part of the address, so there is never a question whether to trust
 /// a host on first contact.
@@ -313,9 +313,9 @@ impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let key = URL_SAFE_NO_PAD.encode(self.key.0);
         if self.host.contains(':') {
-            write!(f, "axs://{key}@[{}]:{}", self.host.replace('%', "%25"), self.port)
+            write!(f, "access://{key}@[{}]:{}", self.host.replace('%', "%25"), self.port)
         } else {
-            write!(f, "axs://{key}@{}:{}", self.host, self.port)
+            write!(f, "access://{key}@{}:{}", self.host, self.port)
         }
     }
 }
@@ -323,8 +323,12 @@ impl fmt::Display for Address {
 impl FromStr for Address {
     type Err = Error;
     fn from_str(s: &str) -> Result<Address, Error> {
-        let shape = || Error::refuse("bad_request", "an address looks like axs://KEY@host:port");
-        let (key, at) = s.strip_prefix("axs://").and_then(|s| s.split_once('@')).ok_or_else(shape)?;
+        let shape = || Error::refuse("bad_request", "an address looks like access://KEY@host:port");
+        let (key, at) = s
+            .strip_prefix("access://")
+            .or_else(|| s.strip_prefix("axs://"))
+            .and_then(|s| s.split_once('@'))
+            .ok_or_else(shape)?;
         let at = at.split(['/', '?', '#']).next().unwrap_or(at);
         Address::new(format!("{KEY_PREFIX}{key}").parse()?, at)
     }
@@ -348,29 +352,37 @@ pub(crate) fn split_host_port(at: &str) -> Result<(String, u16), Error> {
     Ok((host, port))
 }
 
-/// A machine that was saved under a name, as `axs host add` and `axs pair` do.
+/// A machine that was saved under a name, as `access host add` and `access pair` do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SavedHost {
     /// Where it is and which key it has.
     pub address: Address,
     /// A command whose input and output reach the host, such as
-    /// `ssh robot axs pipe`. Empty if it is reached directly.
+    /// `ssh robot access pipe`. Empty if it is reached directly.
     pub via: Vec<String>,
 }
 
-/// The folder with this machine's key and saved hosts, usually `~/.axs`.
+/// The folder with this machine's key and saved hosts, usually `~/.access`.
 #[derive(Debug, Clone)]
 pub struct Home(PathBuf);
 
 impl Home {
-    /// The folder that the `axs` command uses: `$AXS_HOME`, or else `~/.axs`.
+    /// The folder that the `access` command uses: `$ACCESS_HOME`, legacy `$AXS_HOME`, an existing `~/.axs` or `~/.access`.
     pub fn user() -> Result<Home, Error> {
-        if let Some(h) = std::env::var_os("AXS_HOME").filter(|h| !h.is_empty()) {
+        if let Some(h) =
+            std::env::var_os("ACCESS_HOME").or_else(|| std::env::var_os("AXS_HOME")).filter(|h| !h.is_empty())
+        {
             return Ok(Home(h.into()));
         }
         let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
-        home.map(|h| Home(h.join(".axs"))).ok_or_else(|| Error::refuse("bad_identity", "this user has no home folder"))
+        let home = home.ok_or_else(|| Error::refuse("bad_identity", "this user has no home folder"))?;
+        let old = home.join(".axs");
+        if matches!(old.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            Ok(Home(home.join(".access")))
+        } else {
+            Ok(Home(old))
+        }
     }
 
     /// Uses another folder.
@@ -413,9 +425,9 @@ impl Home {
         Ok(all.into_iter().filter_map(|(name, v)| Some((name, read(v)?))).collect())
     }
 
-    /// Finds a host by its saved name or its `axs://` address.
+    /// Finds a host by its saved name or its `access://` address.
     pub fn host(&self, name: &str) -> Result<SavedHost, Error> {
-        if name.starts_with("axs://") {
+        if name.starts_with("access://") || name.starts_with("axs://") {
             return Ok(SavedHost { address: name.parse()?, via: Vec::new() });
         }
         let found = self.hosts()?.remove(name);
@@ -450,7 +462,7 @@ mod tests {
     #[test]
     fn addresses() {
         let show = |s: &str| s.parse::<Address>().map(|a| (a.host().to_owned(), a.port(), a.to_string()));
-        let full = |at: &str| format!("axs://{KEY}@{at}");
+        let full = |at: &str| format!("access://{KEY}@{at}");
         for (at, host, port, back) in [
             ("robot", "robot", 7422, "robot:7422"),
             ("robot:1", "robot", 1, "robot:1"),
@@ -465,8 +477,8 @@ mod tests {
             assert!(show(&full(at)).is_err(), "{at}");
         }
         assert!(show("https://x@y").is_err());
-        assert!(show("axs://robot:1").is_err());
-        assert!(show(&format!("axs://{}@robot", &KEY[1..])).is_err());
+        assert!(show("access://robot:1").is_err());
+        assert!(show(&format!("access://{}@robot", &KEY[1..])).is_err());
     }
 
     #[test]
@@ -512,15 +524,15 @@ mod tests {
         assert!(home.hosts().unwrap().is_empty());
         assert!(home.host("robot").unwrap_err().is("unknown_host"));
         let json = format!(
-            r#"{{"old":"axs://{KEY}@old:1", "robot":{{"addr":"axs://{KEY}@robot:2","ssh":["robot"],"trust":true}},
-                "far":{{"addr":"axs://{KEY}@far:3","via":["ssh","far","axs","pipe"]}}, "broken":{{"addr":"?"}}, "later":7}}"#
+            r#"{{"old":"axs://{KEY}@old:1", "robot":{{"addr":"access://{KEY}@robot:2","ssh":["robot"],"trust":true}},
+                "far":{{"addr":"access://{KEY}@far:3","via":["ssh","far","access","pipe"]}}, "broken":{{"addr":"?"}}, "later":7}}"#
         );
         std::fs::write(dir.path().join("hosts.json"), json).unwrap();
         assert_eq!(home.hosts().unwrap().keys().collect::<Vec<_>>(), ["far", "old", "robot"]);
         assert_eq!(home.host("old").unwrap().address.port(), 1);
         assert_eq!(home.host("robot").unwrap().address.host(), "robot");
-        assert_eq!(home.host("far").unwrap().via, ["ssh", "far", "axs", "pipe"]);
-        assert_eq!(home.host(&format!("axs://{KEY}@x")).unwrap().address.port(), 7422);
+        assert_eq!(home.host("far").unwrap().via, ["ssh", "far", "access", "pipe"]);
+        assert_eq!(home.host(&format!("access://{KEY}@x")).unwrap().address.port(), 7422);
         std::fs::write(dir.path().join("hosts.json"), "{").unwrap();
         assert!(home.hosts().unwrap_err().is("bad_hosts_file"));
     }

@@ -15,7 +15,7 @@ import (
 	"github.com/charmbracelet/x/conpty"
 	"golang.org/x/sys/windows"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const oNonblock = 0
@@ -195,7 +195,7 @@ func checkArgs(path string, args []string) *wire.Error {
 }
 
 func userShell() string {
-	if sh := os.Getenv("AXS_SHELL"); sh != "" {
+	if sh := os.Getenv("ACCESS_SHELL"); sh != "" {
 		return sh
 	}
 	for _, sh := range []string{"pwsh.exe", "powershell.exe"} {

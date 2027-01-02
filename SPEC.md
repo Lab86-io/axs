@@ -1,12 +1,12 @@
-# AXS/0: Agent eXecution Shell
+# Access protocol version 0
 
 Status: draft 0.5, January 2027. "Must" and "must not" are requirements. Draft 0.5 adds relays (14) and longer pairing codes (11.3) to draft 0.4.
 
-AXS opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
+Access opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
 
 ## 1. What changes from SSH
 
-| | SSH | AXS |
+| | SSH | Access |
 |---|---|---|
 | Round trips to the first result | about 8 to 10 | 2 on first contact, 1 afterwards |
 | Terminal output | every byte the program wrote, in order | the newest screen, as a change from the last one you have |
@@ -19,7 +19,7 @@ AXS opens terminals, runs commands, moves files and forwards ports on remote mac
 | Unknown host | interactive prompt | the key is part of the address |
 | Access | a whole account per key | operations, commands, paths, ports and an expiry per key |
 
-AXS does not define any cryptography. It uses TLS 1.3 as published.
+Access does not define any cryptography. It uses TLS 1.3 as published.
 
 ## 2. Transport
 
@@ -30,7 +30,7 @@ A connection offers four things: bidirectional streams opened by the client, one
 ### 2.1 QUIC
 
 - QUIC version 1 (RFC 9000) with TLS 1.3 (RFC 9001) and datagrams (RFC 9221).
-- Endpoints must send initial packets of at most 1200 bytes, so that AXS works across tunnels with a 1280-byte MTU.
+- Endpoints must send initial packets of at most 1200 bytes, so that Access works across tunnels with a 1280-byte MTU.
 - Endpoints should use a congestion control that does not take every lost packet for a full network, such as BBR. They should let a stream have 16 MiB under way, or a fast and distant link stays partly idle.
 - A client completes the handshake before the server does. If its last packets are lost until the server gives up, the client may not notice, since QUIC forbids it to repeat a request before the handshake is confirmed. Until it has heard from the server, it should therefore send a datagram of at least 64 bytes, all zero, about once a second. A server ignores that, or answers with a stateless reset if it no longer has the connection.
 
@@ -58,7 +58,7 @@ After the TLS handshake, both sides send records: a 1-byte type, a 4-byte big-en
 - A receiver must bound the work that pings cause. It may answer only the newest one.
 - A server may stop reading from a client that it has not let in yet while much of what the client sent is still unread. It goes on once it has let the client in or has read more.
 
-The same records work over any byte pipe, such as `ssh HOST axs pipe`. TLS still runs end to end inside the pipe.
+The same records work over any byte pipe, such as `ssh HOST access pipe`. TLS still runs end to end inside the pipe.
 
 ### 2.3 Datagrams
 
@@ -70,7 +70,7 @@ A client can ask whether a server is at an address, or send the question to a br
 
 `00` `axs who 0` `0A`, 8 random bytes, then zeros.
 
-The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"axs/0.5.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
+The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"access/0.5.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
 
 - An answer must not be longer than the question. Otherwise a server could be used to flood someone else.
 - A server should answer private, link-local and tailnet addresses only.
@@ -80,8 +80,8 @@ The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"na
 
 - An identity is an Ed25519 key, written `ed25519:` followed by the unpadded base64url public key.
 - Each side presents its key in a self-signed X.509 certificate. Names and validity dates in the certificate have no meaning. Both sides must present one.
-- A host address is `axs://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
-- Without a host and port, as in `axs://<base64url key>@`, the address says only who the host is. A relay (section 14) then has to know where.
+- Accept the legacy `axs://` scheme with the same rules as `access://`. A host address is `access://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
+- Without a host and port, as in `access://<base64url key>@`, the address says only who the host is. A relay (section 14) then has to know where.
 
 ## 4. Framing
 
@@ -346,7 +346,7 @@ To copy a folder, a client lists the target, skips every file whose size and tim
 
 `info` describes the host and what the calling key may do. It may also say how else to reach the host: `at` is its address and port on its own network, and `relay` is the address of the relay it is connected to (section 14). The answer to `pair` has the same two fields. The host proved its key, so a client may save both, but it must keep checking that key on every way.
 
-A host may also return `features` and `limits` in `info`. The feature names `exec.stdin_tag` and `fs.read.snapshot` advertise support for those optional parameters. They grant no permissions. The limits are `max_running` (jobs per host), `job_retention_ms` (minimum after completion), `snapshot_bytes` (maximum for one file) and `snapshot_ttl_ms` (maximum age). Earlier hosts omit these fields.
+A host may also return `features` and `limits` in `info`. The feature names `exec.stdin_tag` and `fs.read.snapshot` advertise support for those optional parameters. The feature names `capacity` and `job.observe` advertise worker capacity and read-only handoffs respectively. Feature names grant no permissions. The limits are `max_running` (jobs per host), `job_retention_ms` (minimum after completion), `snapshot_bytes` (maximum for one file) and `snapshot_ttl_ms` (maximum age). Earlier hosts omit these fields.
 
 ### Capacity for new jobs
 
@@ -426,13 +426,13 @@ The code is weak, so the design leaves no time to guess it. The salt depends on 
 - A request refused with `retry: same_id` was not recorded. If its packets were captured, a replay within 5 minutes could still run it once.
 - The server should log each request before acting on it, and limit how much strangers can make it log. Arguments are logged as sent, so secrets belong in stdin or files.
 - A server should limit unfinished handshakes, clients that it has not let in yet, jobs, viewers and tunnels, in total and per key or address. With QUIC, a handshake already costs memory after its first packet, and that packet may come from a forged address.
-- `if_match` protects against other AXS clients. A local program can still write between the check and the rename.
+- `if_match` protects against other Access clients. A local program can still write between the check and the rename.
 
 ### 12.2 For clients
 
 A program on the host can ask for the viewer's attention. The host may be hostile, so these requests are only requests.
 
-- `show` names a file or a link that a program wants opened on the viewer's machine. The program writes `ESC ] 7422 ; show ; TOKEN ; TARGET BEL` to its terminal, with the token from its `AXS_SHOW` variable, so that printed text alone cannot trigger it. A client must ask before opening anything, unless the user trusts that host. It must not execute what it opens. It should display HTML in a sandbox without access to local files.
+- `show` names a file or a link that a program wants opened on the viewer's machine. The program writes `ESC ] 7422 ; show ; TOKEN ; TARGET BEL` to its terminal, with the token from its `ACCESS_SHOW` variable, so that printed text alone cannot trigger it. A client must ask before opening anything, unless the user trusts that host. It must not execute what it opens. It should display HTML in a sandbox without access to local files.
 - A link to a port on the host is reached through a tunnel from a different local port, so that a host cannot pose as another local service. The exception is a login page that returns to a fixed port. A client must ask before that one even for a trusted host.
 - `notify` text should carry the host's name.
 - `clipboard` can set the viewer's clipboard. A client must not let the host read it.
@@ -441,7 +441,7 @@ A program on the host can ask for the viewer's attention. The host may be hostil
 
 A relay (section 14) is not trusted with anything but delivery. It learns which host keys are connected, the network addresses of both ends, and when and how much they send. It sees no client keys, because a client shows it a key made for that one connection.
 
-- A relay can refuse service or slow it down. It cannot read or change anything, or pose as either end, since the connection inside is an ordinary AXS connection with its own keys.
+- A relay can refuse service or slow it down. It cannot read or change anything, or pose as either end, since the connection inside is an ordinary Access connection with its own keys.
 - It must forward only between the two ends of a channel, and only packets that come from those ends. Otherwise it could be used to send traffic to others.
 - It must not tell a client where a host is until the host asks for that.
 - A client that has not finished the handshake with the relay may have forged its address. Until then, the relay must send it at most three times as many bytes from a channel as it received there.
@@ -456,7 +456,7 @@ Switching between user accounts, directory sync, UDP tunnels, X11 forwarding, SC
 
 ## 14. Relays
 
-Two machines behind routers cannot call each other. Both can call a relay, which passes packets between them, and with its help they often find a direct way after all. A relay has an identity and an address like a host, `axs://<base64url key>@<host>:<port>`, and a client must check its key in the same way.
+Two machines behind routers cannot call each other. Both can call a relay, which passes packets between them, and with its help they often find a direct way after all. A relay has an identity and an address like a host, `access://<base64url key>@<host>:<port>`, and a client must check its key in the same way.
 
 ### 14.1 Talking to a relay
 
@@ -491,7 +491,7 @@ Channel traffic is not inside the QUIC connection with the relay. It uses the sa
 | `04` | pair id (8 bytes), a QUIC packet | straight from one end to the other |
 | `05` | pair id (8 bytes), kind (1 byte), nonce (8 bytes), tag (16 bytes) | a knock. Kind 0 asks and kind 1 answers |
 
-The QUIC packets belong to an ordinary AXS connection between client and host. Both ends give that connection one peer address that does not change, whichever way its packets take. The relay drops what it may not forward, and packets beyond a rate limit, as any network does.
+The QUIC packets belong to an ordinary Access connection between client and host. Both ends give that connection one peer address that does not change, whichever way its packets take. The relay drops what it may not forward, and packets beyond a rate limit, as any network does.
 
 ### 14.3 Finding the direct way
 

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/ackhandler"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/internal/ackhandler"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
 )
 
 const disableClientHelloScramblingEnv = "QUIC_GO_DISABLE_CLIENTHELLO_SCRAMBLING"

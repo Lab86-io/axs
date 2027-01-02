@@ -1,4 +1,4 @@
-"""One comparison of ssh, mosh and axs. See run.sh."""
+"""One comparison of ssh, mosh and access. See run.sh."""
 import json, os, pty, random, re, select, shlex, statistics, subprocess, sys, threading, time
 
 os.environ.update(LC_ALL="C.UTF-8", TERM="xterm-256color", HOME="/root", SHELL="/bin/ash")
@@ -18,10 +18,10 @@ def net(*rules):
 def setup():
     sh("ip link set lo mtu 1500; ssh-keygen -A; ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519;"
        "cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys; passwd -d root; $(which sshd) -o PermitRootLogin=yes;"
-       "axs authorize $(axs id)")
-    subprocess.Popen("axs serve --quiet > /tmp/axs.out 2>&1", shell=True)
+       "access authorize $(access id)")
+    subprocess.Popen("access serve --quiet > /tmp/access.out 2>&1", shell=True)
     time.sleep(0.5)
-    sh("axs host add h $(sed s/@.*:/@127.0.0.1:/ /tmp/axs.out | head -1)")
+    sh("access host add h $(sed s/@.*:/@127.0.0.1:/ /tmp/access.out | head -1)")
     sh(" ".join(SSH) + f" {HOST} true")  # records the host key
 
 
@@ -29,7 +29,7 @@ class Term:
     """A client program on a pseudo-terminal, with timestamped output."""
 
     def __init__(self, tool, remote, rows=40, cols=120):
-        argv = {"ssh": SSH + ["-t", HOST, remote], "axs": ["axs", "shell", "h", "--", "sh", "-c", remote],
+        argv = {"ssh": SSH + ["-t", HOST, remote], "access": ["access", "shell", "h", "--", "sh", "-c", remote],
                 "mosh": ["mosh", "--ssh=" + " ".join(SSH), HOST, "--", "sh", "-c", remote]}[tool]
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
@@ -83,26 +83,26 @@ def start():
             assert p.wait() == 0
         return time.monotonic() - t
 
-    axs = ["axs", "run", "h", "--", "true"]
+    access = ["access", "run", "h", "--", "true"]
     out = {"ssh": ms([timed(SSH + [HOST, "true"]) for _ in range(7)])}
     timed(CM + ["true"])
     out["ssh_reused"] = ms([timed(CM + ["true"]) for _ in range(7)])
     first = []
     for _ in range(7):
-        sh("rm -rf /root/.axs/sessions")
-        first.append(timed(axs))
-    out["axs_first"] = ms(first)
-    timed(axs)
-    out["axs"] = ms([timed(axs) for _ in range(7)])
+        sh("rm -rf /root/.access/sessions")
+        first.append(timed(access))
+    out["access_first"] = ms(first)
+    timed(access)
+    out["access"] = ms([timed(access) for _ in range(7)])
     out["ssh_reused_8"] = ms([timed(CM + ["true"], 8) for _ in range(3)])
-    out["axs_8"] = ms([timed(axs, 8) for _ in range(3)])
+    out["access_8"] = ms([timed(access, 8) for _ in range(3)])
     return {"start_100ms": out}
 
 
 def typing(loss):
     """How long a typed letter takes to show, typing seven keys a second."""
     out = {}
-    for tool in ("ssh", "mosh", "axs"):
+    for tool in ("ssh", "mosh", "access"):
         net("delay 50ms", f"loss {loss}%")
         t = Term(tool, "PS1='# ' exec sh")
         assert t.seen("#", limit=30)
@@ -145,7 +145,7 @@ def redraw():
     open("/tmp/redraw.py", "w").write(REDRAW)
     count = lambda: int(re.search(r"lo:(.*)", open("/proc/net/dev").read())[1].split()[0])
     out = {}
-    for tool in ("ssh", "mosh", "axs"):
+    for tool in ("ssh", "mosh", "access"):
         t = Term(tool, "python3 /tmp/redraw.py")
         assert t.seen("Working", limit=30)
         time.sleep(1)
@@ -164,7 +164,7 @@ def outage(seconds, _=0):
     out = {}
     reps = 3 if seconds < 10 else 1
     jobs = {}
-    for tool in ("ssh", "mosh", "axs"):
+    for tool in ("ssh", "mosh", "access"):
         net("delay 25ms")
         jobs[tool] = Term(tool, prog)
         assert jobs[tool].seen("ready", limit=30)
@@ -190,7 +190,7 @@ def stop():
     open("/tmp/flood.py", "w").write("import time\nn = 0\ntry:\n  while 1:\n    n += 1; print(n)\n"
                                      "except KeyboardInterrupt:\n  print('\\nSTOPPED', flush=True); time.sleep(2)\n")
     out = {}
-    for tool in ("ssh", "mosh", "axs"):
+    for tool in ("ssh", "mosh", "access"):
         waits = []
         for _ in range(3):
             t = Term(tool, "exec python3 /tmp/flood.py")
@@ -209,7 +209,7 @@ def bulk(loss):
     sh("head -c 157286400 /dev/zero > /tmp/file")
     net("delay 50ms", "rate 200mbit", f"loss {loss}%" if loss else "")
     out = {}
-    for tool, argv in {"ssh": SSH + [HOST, "cat /tmp/file"], "axs": ["axs", "run", "h", "--", "cat", "/tmp/file"]}.items():
+    for tool, argv in {"ssh": SSH + [HOST, "cat /tmp/file"], "access": ["access", "run", "h", "--", "cat", "/tmp/file"]}.items():
         p, t, n = subprocess.Popen(argv, stdout=subprocess.PIPE), time.monotonic(), 0
         while time.monotonic() - t < 20:
             if select.select([p.stdout], [], [], 0.1)[0]:
@@ -229,7 +229,7 @@ def lan():
     sh("head -c 629145600 /dev/urandom > /root/big")
     net("delay 0.25ms")
     out = {}
-    for tool, argv in {"ssh": SSH + [HOST, "cat /root/big"], "axs": ["axs", "read", "h", "/root/big"], "axs_run": ["axs", "run", "h", "--", "cat", "/root/big"]}.items():
+    for tool, argv in {"ssh": SSH + [HOST, "cat /root/big"], "access": ["access", "read", "h", "/root/big"], "access_run": ["access", "run", "h", "--", "cat", "/root/big"]}.items():
         xs = []
         for _ in range(3):
             t = time.monotonic()
@@ -251,7 +251,7 @@ def files():
     for tool, cmd in {
         "rsync": f"rsync -a -e '{shlex.join(SSH)}' /root/src/ {HOST}:/root/dst/",
         "tar_ssh": f"tar -C /root/src -cf - . | {shlex.join(SSH + [HOST])} 'mkdir -p dst && tar -C dst -xf -'",
-        "axs": "axs cp -q /root/src/ h:/root/dst",
+        "access": "access cp -q /root/src/ h:/root/dst",
     }.items():
         for name in [tool, tool + "_again"]:
             xs = []
@@ -287,7 +287,7 @@ while True:
 
 
 def record():
-    """ssh and axs side by side on one bad link that vanishes for 6 seconds. For bench/replay."""
+    """ssh and access side by side on one bad link that vanishes for 6 seconds. For bench/replay."""
     import socket, struct
     cols, rows, bad, lost = 58, 13, ("delay 60ms 12ms", "loss 5%"), (10.0, 16.0)
     open("/usr/local/bin/build", "w").write("#!/usr/bin/env python3\n" + BUILD.lstrip())
@@ -303,7 +303,7 @@ def record():
     pings, probe = [], socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     threading.Thread(target=reflect, daemon=True).start()
     net(*bad)
-    terms = {k: Term(k, "PS1='robot:~$ ' exec sh", rows, cols) for k in ("ssh", "axs")}
+    terms = {k: Term(k, "PS1='robot:~$ ' exec sh", rows, cols) for k in ("ssh", "access")}
     for t in terms.values():
         assert t.seen("robot", limit=30)
     time.sleep(2)

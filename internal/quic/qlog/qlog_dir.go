@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/utils"
-	"github.com/Lab86-io/axs/internal/quic/qlogwriter"
+	"github.com/Lab86-io/access/internal/quic/internal/utils"
+	"github.com/Lab86-io/access/internal/quic/qlogwriter"
 )
 
 // EventSchema is the qlog event schema for QUIC

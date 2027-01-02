@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use axs_client::{Client, Command, Size};
+use access_client::{Client, Command, Size};
 use tokio::io::{AsyncBufReadExt, BufReader, stdin};
 
 #[tokio::main]

@@ -145,7 +145,7 @@ func parse(b []byte) (*Net, error) {
 // program finds Tailscale's command line. A service starts with a short PATH,
 // so the usual places are tried too.
 func program() string {
-	if p := os.Getenv("AXS_TAILSCALE"); p != "" {
+	if p := os.Getenv("ACCESS_TAILSCALE"); p != "" {
 		return p
 	}
 	if p, err := exec.LookPath("tailscale"); err == nil {

@@ -17,11 +17,13 @@ import (
 )
 
 var files = []struct{ from, to, title string }{
-	{"README.md", "readme.html", "axs manual"},
-	{"SPEC.md", "spec.html", "AXS/0 specification"},
-	{"SECURITY.md", "security.html", "axs security"},
-	{"CONTRIBUTING.md", "contributing.html", "Contributing to axs"},
-	{"conformance/README.md", "conformance/README.html", "axs test vectors"},
+	{"README.md", "readme.html", "Access manual"},
+	{"rust/README.md", "rust.html", "Access Rust client"},
+	{"cmd/access/skill.md", "agents.html", "Access agent guide"},
+	{"SPEC.md", "spec.html", "Access/0 specification"},
+	{"SECURITY.md", "security.html", "Access security"},
+	{"CONTRIBUTING.md", "contributing.html", "Contributing to Access"},
+	{"conformance/README.md", "conformance/README.html", "Access test vectors"},
 }
 
 func main() {
@@ -31,10 +33,13 @@ func main() {
 		check(err)
 		up := strings.Repeat("../", strings.Count(f.to, "/"))
 		s := string(src)
+		if f.from == "cmd/access/skill.md" {
+			_, s, _ = strings.Cut(s, "\n---\n")
+		}
 		for _, l := range files {
 			s = strings.ReplaceAll(s, "("+up+l.from+")", "("+up+l.to+")")
 		}
-		s = strings.NewReplacer("(conformance)", "(conformance/README.html)", "(site/", "(").Replace(s)
+		s = strings.NewReplacer("(rust)", "(rust.html)", "(conformance)", "(conformance/README.html)", "(site/", "(").Replace(s)
 		var b bytes.Buffer
 		check(md.Convert([]byte(s), &b))
 		body := strings.NewReplacer("<table>", `<div class="wide" tabindex="0"><table>`, "</table>", "</table></div>").Replace(b.String())
@@ -49,7 +54,7 @@ func main() {
 <link rel="stylesheet" href="%[2]sstyle.css">
 <body class="doc">
 <header class="bar">
-  <a class="mark" href="%[2]sindex.html">axs</a>
+  <a class="mark" href="%[2]sindex.html">Access</a>
   <nav><a href="%[2]sspec.html">Specification</a> <a href="%[2]sreadme.html">Manual</a> <a href="%[2]ssecurity.html">Security</a></nav>
 </header>
 <main>

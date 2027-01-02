@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
 )
 
 var (

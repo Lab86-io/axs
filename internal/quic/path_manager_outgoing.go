@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/ackhandler"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/internal/ackhandler"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
 )
 
 var (

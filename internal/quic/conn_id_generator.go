@@ -5,11 +5,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/ackhandler"
-	"github.com/Lab86-io/axs/internal/quic/internal/monotime"
-	"github.com/Lab86-io/axs/internal/quic/internal/protocol"
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
-	"github.com/Lab86-io/axs/internal/quic/internal/wire"
+	"github.com/Lab86-io/access/internal/quic/internal/ackhandler"
+	"github.com/Lab86-io/access/internal/quic/internal/monotime"
+	"github.com/Lab86-io/access/internal/quic/internal/protocol"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/wire"
 )
 
 // The memory address of the Transport is used as the key.

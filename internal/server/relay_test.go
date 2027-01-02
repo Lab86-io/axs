@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/access/internal/ident"
 )
 
 // A reset that one port writes must mean nothing on the other.

@@ -3,7 +3,7 @@ package quic
 import (
 	"fmt"
 
-	"github.com/Lab86-io/axs/internal/quic/internal/qerr"
+	"github.com/Lab86-io/access/internal/quic/internal/qerr"
 )
 
 type (

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compares ssh, mosh and axs over the same emulated network. Needs Docker and Go.
+# Compares ssh, mosh and access over the same emulated network. Needs Docker and Go.
 # Every test runs in its own container, where Linux's netem adds delay and loss
 # to all three alike. Results go to bench/results.json. Name scenarios to rerun
 # only those, for example: bench/run.sh start type:5
@@ -12,7 +12,7 @@ if [ "$1" = capacity ]; then
   exec python3 bench/capacity.py
 fi
 if [ "$1" = pages ]; then
-  exec python3 bench/pages.py "${2:?give the absolute path to the baseline axs executable}"
+  exec python3 bench/pages.py "${2:?give the absolute path to the baseline access executable}"
 fi
 if [ "$1" = agent ]; then
   shift
@@ -24,14 +24,14 @@ if [ $# = 0 ]; then
 fi
 arch=$(docker version -f '{{.Server.Arch}}')
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"; docker rm -f $(docker ps -aq --filter label=axs-bench) >/dev/null 2>&1 || true' EXIT
-CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "$tmp/axs" ./cmd/axs
-printf 'FROM alpine:3\nRUN apk add -q openssh mosh rsync iproute2 python3\nCOPY axs /usr/local/bin/axs\nCOPY bench.py /bench.py\n' > "$tmp/Dockerfile"
+trap 'rm -rf "$tmp"; docker rm -f $(docker ps -aq --filter label=access-bench) >/dev/null 2>&1 || true' EXIT
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "$tmp/access" ./cmd/access
+printf 'FROM alpine:3\nRUN apk add -q openssh mosh rsync iproute2 python3\nCOPY access /usr/local/bin/access\nCOPY bench.py /bench.py\n' > "$tmp/Dockerfile"
 cp bench/bench.py "$tmp/"
-docker build -q -t axs-bench "$tmp" >/dev/null
+docker build -q -t access-bench "$tmp" >/dev/null
 if [ "$1" = record ]; then # nine recordings, of which the one with ssh's median recovery is kept
   for i in 1 2 3 4 5 6 7 8 9; do
-    docker run --rm --init --label axs-bench --cap-add NET_ADMIN axs-bench python3 /bench.py record > "$tmp/$i.json" &
+    docker run --rm --init --label access-bench --cap-add NET_ADMIN access-bench python3 /bench.py record > "$tmp/$i.json" &
     pids="$pids $!"
   done
   for p in $pids; do wait $p; done
@@ -39,7 +39,7 @@ if [ "$1" = record ]; then # nine recordings, of which the one with ssh's median
 fi
 pids=
 for t in "$@"; do
-  docker run --rm --init --label axs-bench --cap-add NET_ADMIN axs-bench python3 /bench.py $(echo $t | tr : ' ') > "$tmp/$t.json" 2> "$tmp/$t.err" &
+  docker run --rm --init --label access-bench --cap-add NET_ADMIN access-bench python3 /bench.py $(echo $t | tr : ' ') > "$tmp/$t.json" 2> "$tmp/$t.err" &
   pids="$pids $!"
 done
 for p in $pids; do wait $p || { cat "$tmp"/*.err; exit 1; }; done

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/quic"
 )
 
 // A server that takes long to say anything keeps its connection.

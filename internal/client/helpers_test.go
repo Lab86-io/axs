@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/screen"
-	"github.com/Lab86-io/axs/internal/server"
-	"github.com/Lab86-io/axs/internal/tailnet"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/screen"
+	"github.com/Lab86-io/access/internal/server"
+	"github.com/Lab86-io/access/internal/tailnet"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 type host struct {

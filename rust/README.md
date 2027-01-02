@@ -1,24 +1,24 @@
-# axs-client
+# access-client
 
-A Rust library for [AXS](https://github.com/Lab86-io/axs), a remote shell for
+A Rust library for [Access](https://github.com/Lab86-io/access), a remote shell for
 programs. It runs commands, shows terminals, moves files and opens TCP
 connections on other machines, so that an app does not have to start `ssh`.
 
 If the network drops, everything goes on where it stopped. A command does not run
 twice, a key is not typed twice, and an open tunnel does not notice.
 
-The other machine needs an AXS server, version 0.3 or later.
+The other machine needs an Access server, version 0.3 or later. Older axs hosts support the original operations. Check optional features before use.
 
 ```sh
-cargo add axs-client --git https://github.com/Lab86-io/axs
+cargo add access-client --path /path/to/access/rust   # run in your Rust app
 ```
 
 ```rust,no_run
-use axs_client::{Client, Command, Size};
+use access_client::{Client, Command, Size};
 
 #[tokio::main]
-async fn main() -> Result<(), axs_client::Error> {
-    let robot = Client::open("robot")?; // saved with `axs host add`, or axs://KEY@host:port
+async fn main() -> Result<(), access_client::Error> {
+    let robot = Client::open("robot")?; // saved with `access host add`, or access://KEY@host:port
     let r = robot.exec(&Command::new("git").args(["status", "--short"]).cwd("~/app")).await?;
     println!("{:?}: {}", r.exit_code, r.stdout.unwrap_or_default().text());
 
@@ -31,7 +31,7 @@ async fn main() -> Result<(), axs_client::Error> {
 }
 ```
 
-There are two longer [examples](https://github.com/Lab86-io/axs/tree/main/rust/examples):
+There are two longer [examples](https://github.com/Lab86-io/access/tree/main/rust/examples):
 `cargo run --example run -- HOST COMMAND` and `cargo run --example terminal -- HOST`.
 
 ## What it does
@@ -49,19 +49,18 @@ There are two longer [examples](https://github.com/Lab86-io/axs/tree/main/rust/e
 It uses QUIC, and TLS over TCP where UDP is blocked. The key of the host is part of
 its address and is checked on every connection.
 
-It does not use [relays](https://github.com/Lab86-io/axs#from-anywhere) yet. It reaches
+It does not use [relays](https://github.com/Lab86-io/access#from-anywhere) yet. It reaches
 a machine at home, on a tailnet or at a public address, and leaves out the ones that
 only a relay can reach.
 
-It reads the key and the saved hosts of the `axs` program from `~/.axs`, or from
-`$AXS_HOME`. An app can also bring its own `Identity` and `Address`.
+It uses the same identities and pins as the CLI. It checks `ACCESS_HOME`, then `AXS_HOME`, then an existing `~/.axs` or a new `~/.access`. It also accepts saved `axs://` addresses. An app can also bring its own `Identity` and `Address`.
 
 ## Monitor a job from another machine
 
-Check `client.info().await?.features` for `job.observe`. Authorize the reader on the worker with `axs authorize READER_KEY --op job.observe`. These clients use their own identities. Send the worker name and returned job ID to the backup. A new share replaces the previous reader.
+Check `client.info().await?.features` for `job.observe`. Authorize the reader on the worker with `access authorize READER_KEY --op job.observe`. These clients use their own identities. Send the worker name and returned job ID to the backup. A new share replaces the previous reader.
 
 ```rust,no_run
-use axs_client::{Client, Error, PublicKey};
+use access_client::{Client, Error, PublicKey};
 use std::time::Duration;
 
 async fn handoff(owner: &Client, job: &str, key: PublicKey) -> Result<(), Error> {
@@ -115,10 +114,10 @@ works with 0.3.
 ## Tests
 
 `cargo test` builds a server from the repository with Go, or takes the one in
-`$AXS_BIN`. Without either, it skips the tests that need one. They use temporary
-folders and free ports of this machine, and do not touch `~/.axs`.
+`$ACCESS_BIN`. Without either, it skips the tests that need one. They use temporary
+folders and free ports of this machine, and do not touch `~/.access`.
 
 The protocol is described in
-[SPEC.md](https://github.com/Lab86-io/axs/blob/main/SPEC.md).
+[SPEC.md](https://github.com/Lab86-io/access/blob/main/SPEC.md).
 
 License: MIT

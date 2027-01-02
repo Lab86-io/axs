@@ -45,7 +45,7 @@ pub(crate) async fn dial_tcp(
     secure(tcp, tls, None).await
 }
 
-/// Connects over the input and output of a command, such as `ssh robot axs pipe`.
+/// Connects over the input and output of a command, such as `ssh robot access pipe`.
 pub(crate) async fn dial_command(
     argv: &[String],
     tls: (rustls::ClientConfig, Arc<Peer>),

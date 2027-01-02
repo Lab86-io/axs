@@ -1,4 +1,4 @@
-// Package server implements the AXS/0 host side.
+// Package server implements the Access/0 host side.
 package server
 
 import (
@@ -23,12 +23,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/quic"
+	"github.com/Lab86-io/access/internal/quic"
 
-	"github.com/Lab86-io/axs/internal/ident"
-	"github.com/Lab86-io/axs/internal/link"
-	"github.com/Lab86-io/axs/internal/tailnet"
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/ident"
+	"github.com/Lab86-io/access/internal/link"
+	"github.com/Lab86-io/access/internal/tailnet"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const (

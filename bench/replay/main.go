@@ -10,7 +10,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/Lab86-io/axs/internal/screen"
+	"github.com/Lab86-io/access/internal/screen"
 )
 
 type recording struct {
@@ -98,7 +98,7 @@ func main() {
 		h.Close()
 	}
 	r.Output = nil
-	fmt.Fprintf(os.Stderr, "recovery times: ssh %.2f, axs %.2f\n", r.All["ssh"], r.All["axs"])
+	fmt.Fprintf(os.Stderr, "recovery times: ssh %.2f, access %.2f\n", r.All["ssh"], r.All["access"])
 	json.NewEncoder(os.Stdout).Encode(r)
 }
 

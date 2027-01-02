@@ -1,38 +1,38 @@
 # Describes the deb, rpm, apk and pacman packages. packaging/build.sh fills in
 # the variables.
-name: axs
+name: access
 arch: ${ARCH}
 platform: linux
 version: ${VERSION}
 section: net
 priority: optional
-maintainer: the axs authors <noreply@github.com>
+maintainer: the access authors <noreply@github.com>
 description: |-
   Remote shell for people and agents
   A shell that survives a lost connection, on Linux, macOS and Windows. This one
   program is the client, the server and an MCP bridge for coding agents.
-homepage: https://github.com/Lab86-io/axs
+homepage: https://github.com/Lab86-io/access
 license: MIT
 contents:
-  - src: dist/axs-linux-${ARCH}
-    dst: /usr/bin/axs
+  - src: dist/access-linux-${ARCH}
+    dst: /usr/bin/access
     expand: true
     file_info: {mode: 0755}
-  - src: dist/completions/axs.bash
-    dst: /usr/share/bash-completion/completions/axs
-  - src: dist/completions/_axs
-    dst: /usr/share/zsh/vendor-completions/_axs
+  - src: dist/completions/access.bash
+    dst: /usr/share/bash-completion/completions/access
+  - src: dist/completions/_access
+    dst: /usr/share/zsh/vendor-completions/_access
     packager: deb
-  - src: dist/completions/_axs
-    dst: /usr/share/zsh/site-functions/_axs
+  - src: dist/completions/_access
+    dst: /usr/share/zsh/site-functions/_access
     packager: rpm
-  - src: dist/completions/_axs
-    dst: /usr/share/zsh/site-functions/_axs
+  - src: dist/completions/_access
+    dst: /usr/share/zsh/site-functions/_access
     packager: apk
-  - src: dist/completions/_axs
-    dst: /usr/share/zsh/site-functions/_axs
+  - src: dist/completions/_access
+    dst: /usr/share/zsh/site-functions/_access
     packager: archlinux
-  - src: dist/completions/axs.fish
-    dst: /usr/share/fish/vendor_completions.d/axs.fish
+  - src: dist/completions/access.fish
+    dst: /usr/share/fish/vendor_completions.d/access.fish
   - src: LICENSE
-    dst: /usr/share/doc/axs/copyright
+    dst: /usr/share/doc/access/copyright

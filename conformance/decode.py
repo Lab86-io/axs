@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A second AXS screen decoder, written from section 8.5 of SPEC.md and not from
+"""A second Access screen decoder, written from section 8.5 of SPEC.md and not from
 the Go code. It checks itself against screen.json. Standard library only."""
 import hashlib, json, os, zlib
 

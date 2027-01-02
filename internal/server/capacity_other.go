@@ -2,6 +2,6 @@
 
 package server
 
-import "github.com/Lab86-io/axs/internal/wire"
+import "github.com/Lab86-io/access/internal/wire"
 
 func measureCapacity(*wire.Capacity) {}

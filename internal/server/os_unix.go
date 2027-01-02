@@ -16,7 +16,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 const oNonblock = syscall.O_NONBLOCK
@@ -104,7 +104,7 @@ func checkArgs(string, []string) *wire.Error { return nil }
 
 // userShell asks the password database when the service manager set no SHELL.
 func userShell() string {
-	if sh := os.Getenv("AXS_SHELL"); sh != "" {
+	if sh := os.Getenv("ACCESS_SHELL"); sh != "" {
 		return sh
 	}
 	if sh := os.Getenv("SHELL"); sh != "" {

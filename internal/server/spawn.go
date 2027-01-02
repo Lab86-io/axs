@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 // tty is the host's end of a pseudo-terminal.
@@ -46,7 +46,7 @@ func notInPath(name string) *wire.Error {
 // loginEnv captures the user's login-shell environment once, so commands find
 // the same PATH a person would.
 func loginEnv() []string {
-	const mark = "__AXS_ENV__"
+	const mark = "__ACCESS_ENV__"
 	if runtime.GOOS == "windows" {
 		return os.Environ()
 	}
@@ -73,7 +73,7 @@ func loginEnv() []string {
 
 // Variables that describe the terminal the server itself was started in.
 var staleEnv = []string{"OLDPWD", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "TMUX", "TMUX_PANE",
-	"KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WT_SESSION", "ITERM_SESSION_ID", "AXS_HOME", "AXS_GRANT"}
+	"KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WT_SESSION", "ITERM_SESSION_ID", "ACCESS_HOME", "ACCESS_GRANT", "AXS_HOME", "AXS_GRANT", "ACCESS_SHOW", "AXS_SHOW"}
 
 func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 	var keys []string
@@ -99,6 +99,7 @@ func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 	if runtime.GOOS != "windows" {
 		set("PWD", p.Cwd)
 	}
+	set("ACCESS_JOB", j.meta.Job)
 	set("AXS_JOB", j.meta.Job)
 	if p.PTY != nil {
 		if p.PTY.Raw {
@@ -109,6 +110,7 @@ func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 			// The program talks to our emulator, whatever the viewer uses.
 			set("TERM", "xterm-256color")
 			set("COLORTERM", "truecolor")
+			set("ACCESS_SHOW", j.token)
 			set("AXS_SHOW", j.token)
 			if exe, err := os.Executable(); err == nil && !strings.ContainsAny(exe, " '\"\\:") && getenv(s.env, "BROWSER") == "" {
 				set("BROWSER", exe+" show") // links open on the viewer's machine

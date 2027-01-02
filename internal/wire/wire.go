@@ -1,4 +1,4 @@
-// Package wire defines the AXS/0 framing and message types. See SPEC.md.
+// Package wire defines the Access/0 framing and message types. See SPEC.md.
 package wire
 
 import (
@@ -18,7 +18,7 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "axs/0.5.2"
+var Software = "access/0.6.0-dev"
 
 const (
 	Version     = 0
@@ -304,7 +304,7 @@ type Pair struct {
 // Reach is what a host tells the clients it lets in about ways to reach it.
 type Reach struct {
 	At    string `json:"at,omitempty"`    // host:port on its own network
-	Relay string `json:"relay,omitempty"` // axs:// address of the relay it is connected to
+	Relay string `json:"relay,omitempty"` // access:// address of the relay it is connected to
 }
 
 type ListenParams struct {

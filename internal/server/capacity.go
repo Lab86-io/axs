@@ -3,7 +3,7 @@ package server
 import (
 	"runtime"
 
-	"github.com/Lab86-io/axs/internal/wire"
+	"github.com/Lab86-io/access/internal/wire"
 )
 
 func (s *Server) jobLimit() int {
