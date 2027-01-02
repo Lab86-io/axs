@@ -561,9 +561,19 @@ func (s *Socket) knocked(b []byte, from netip.AddrPort) {
 	now := time.Now()
 	if kind == 0 {
 		s.pc.WriteToUDPAddrPort(e.knock(1, s.host, nonce), from)
+		if e.at.IsValid() {
+			return
+		}
 		// A router may have changed the port that the relay saw.
-		if !e.at.IsValid() && !slices.Contains(e.try, from) && len(e.try) < 8 {
+		isNew := !slices.Contains(e.try, from)
+		if isNew && len(e.try) >= 8 {
+			return
+		}
+		if isNew {
 			e.try = append(e.try, from)
+		}
+		// The other side may have heard of us late, when we ask less often.
+		if isNew || now.Sub(e.last) > 100*time.Millisecond {
 			s.askLocked(e, from, now)
 		}
 		return
