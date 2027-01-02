@@ -41,8 +41,10 @@ func (l excerpt) view(waitMs int64, clean bool) wire.View {
 		return max(min(lines, wire.MaxView/line+1)*line, 4<<10)
 	}
 	head, tail := usual(l.head), usual(l.tail)
-	const all = wire.MaxView                                                                                       // if both want more than half of it, they get half
-	return wire.View{WaitMs: waitMs, Head: min(head, max(all-tail, all/2)), Tail: min(tail, max(all-head, all/2))} // and no Clean, which would move the offsets in Omitted
+	// If both want more than half of what there can be, they get half. Clean
+	// has to wait, because it would move the offsets in Omitted.
+	const all = wire.MaxView
+	return wire.View{WaitMs: waitMs, Head: min(head, max(all-tail, all/2)), Tail: min(tail, max(all-head, all/2))}
 }
 
 // cut reduces a result that was asked for with view. If the lines were longer
@@ -51,30 +53,39 @@ func (l excerpt) cut(ctx context.Context, c *client.Client, r *wire.JobResult, c
 	if l == (excerpt{}) {
 		return
 	}
-	h, t := r.Stdout.Need(l.head, l.tail)
-	h2, t2 := r.Stderr.Need(l.head, l.tail)
-	h, t = max(h, h2), max(t, t2)
-	switch wire.MaxView { // an end that is known gets what it needs, and the other one the rest
-	case h:
-		if h = wire.MaxView - t; t == wire.MaxView {
-			h, t = t/2, t/2
-		}
-	case t:
-		t -= h
-	}
-	if had := l.view(0, false); h > had.Head || t > had.Tail {
-		var more wire.JobResult
-		p := wire.JobParams{Job: r.Job, View: wire.View{WaitMs: 1, Head: h, Tail: t}}
-		if err := c.Call(ctx, "job.wait", p, 0, nil, &more, nil); err == nil {
-			r.Stdout, r.Stderr = more.Stdout, more.Stderr
-		} else { // the command did run, so this is no failure of it
-			r.Note = "these are fewer lines than asked for, because the rest could not be read: " + asError(err).Message
-		}
-	}
+	l.fetch(ctx, c, r, func(r *wire.JobResult) **wire.Output { return &r.Stdout })
+	l.fetch(ctx, c, r, func(r *wire.JobResult) **wire.Output { return &r.Stderr })
 	r.Stdout, r.Stderr = r.Stdout.Lines(l.head, l.tail), r.Stderr.Lines(l.head, l.tail)
 	if clean {
 		r.Stdout.Clean()
 		r.Stderr.Clean()
+	}
+}
+
+// fetch gets what one stream lacks. An end that is known asks for what it needs
+// and leaves the rest to the other one. Until one is known, both get half.
+func (l excerpt) fetch(ctx context.Context, c *client.Client, r *wire.JobResult, stream func(*wire.JobResult) **wire.Output) {
+	had := l.view(0, false)
+	for range 3 { // which is enough, unless a running job goes on changing it
+		h, t := (*stream(r)).Need(l.head, l.tail)
+		switch {
+		case h == wire.MaxView && t == wire.MaxView:
+			h, t = h/2, t/2
+		case h == wire.MaxView:
+			h -= t
+		case t == wire.MaxView:
+			t -= h
+		}
+		if h <= had.Head && t <= had.Tail {
+			return // all of it is there, or more does not fit
+		}
+		had = wire.View{WaitMs: 1, Head: h, Tail: t}
+		var more wire.JobResult
+		if err := c.Call(ctx, "job.wait", wire.JobParams{Job: r.Job, View: had}, 0, nil, &more, nil); err != nil { // the command did run, so this is no failure of it
+			r.Note = "these are fewer lines than asked for, because the rest could not be read: " + asError(err).Message
+			return
+		}
+		*stream(r) = *stream(&more)
 	}
 }
 
