@@ -65,8 +65,10 @@ func (l excerpt) cut(ctx context.Context, c *client.Client, r *wire.JobResult, c
 	if all != l.bytes(1, usualLine) && !(r.Stdout.HasLines(l.head, l.tail) && r.Stderr.HasLines(l.head, l.tail)) {
 		var more wire.JobResult
 		p := wire.JobParams{Job: r.Job, View: all}
-		if c.Call(ctx, "job.wait", p, 0, nil, &more, nil) == nil {
+		if err := c.Call(ctx, "job.wait", p, 0, nil, &more, nil); err == nil {
 			r.Stdout, r.Stderr = more.Stdout, more.Stderr
+		} else { // the command did run, so this is no failure of it
+			r.Note = "these are fewer lines than asked for, because the rest could not be read: " + asError(err).Message
 		}
 	}
 	r.Stdout, r.Stderr = r.Stdout.Lines(l.head, l.tail), r.Stderr.Lines(l.head, l.tail)
@@ -94,6 +96,28 @@ func hasInput() bool {
 			"add -n after the machine's name to leave it alone, or -i to send the rest of it"))
 	}
 	return err != nil || at < st.Size()
+}
+
+// stream is standard input for axs run, which has no end to wait for. Like ssh,
+// it goes on waiting, but says so if nothing came in a while.
+type stream struct {
+	io.Reader
+	quiet *time.Timer
+}
+
+func streamInput(f io.Reader, patience time.Duration) io.Reader {
+	if patience <= 0 {
+		return f
+	}
+	return stream{f, time.AfterFunc(patience, func() {
+		fmt.Fprintln(os.Stderr, "axs: standard input is open, but nothing has come yet. If the command waits for it in vain, add -n after the machine's name.")
+	})}
+}
+
+func (s stream) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	s.quiet.Stop()
+	return n, err
 }
 
 // input is standard input, read once and given in full to every host and every
@@ -145,14 +169,26 @@ func (in *input) add(b []byte, end, onlyIfEmpty bool) bool {
 }
 
 type inputReader struct {
-	in *input
-	at int
+	in     *input
+	at     int
+	closed bool
+}
+
+func (r *inputReader) Close() error {
+	r.in.mu.Lock()
+	defer r.in.mu.Unlock()
+	r.closed = true
+	r.in.more.Broadcast()
+	return nil
 }
 
 func (r *inputReader) Read(p []byte) (int, error) {
 	r.in.mu.Lock()
 	defer r.in.mu.Unlock()
 	for r.at == len(r.in.b) {
+		if r.closed {
+			return 0, io.ErrClosedPipe
+		}
 		if r.in.end {
 			return 0, io.EOF
 		}

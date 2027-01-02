@@ -343,6 +343,7 @@ type JobResult struct {
 	Title      string   `json:"title,omitempty"`
 	Stdout     *Output  `json:"stdout,omitempty"`
 	Stderr     *Output  `json:"stderr,omitempty"`
+	Note       string   `json:"note,omitempty"` // from the client
 }
 
 // ReadResult precedes Length bytes of FData for job.read.

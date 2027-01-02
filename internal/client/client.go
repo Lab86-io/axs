@@ -359,7 +359,9 @@ func lost(err error, sent bool, retry, job string) error {
 }
 
 // Call performs one request. body, if set, is sent after it and must return a
-// fresh reader each time. data, if set, receives the bytes after the result.
+// fresh reader each time. Only one of them is read at a time. One that may block
+// needs a Close that ends its Read. data, if set, receives the bytes after the
+// result.
 func (c *Client) Call(ctx context.Context, op string, params any, typ byte, body func() io.Reader, out any, data io.Writer) error {
 	return c.CallID(ctx, NewID(), op, params, typ, body, out, data)
 }
@@ -387,8 +389,9 @@ func (c *Client) CallID(ctx context.Context, id, op string, params any, typ byte
 		if body == nil {
 			st.Close()
 		} else {
+			r := body()
 			go func() {
-				err := copyFrames(st, typ, body())
+				err := copyFrames(st, typ, r)
 				if err == nil || link.IsReset(err) {
 					st.Close()
 					sent <- nil
@@ -398,12 +401,17 @@ func (c *Client) CallID(ctx context.Context, id, op string, params any, typ byte
 				st.CancelWrite()
 				st.CancelRead()
 			}()
-			defer func() {
+			defer func() { // what r reads from belongs to the next attempt, or to the caller
 				select {
 				case <-sent:
+					return
 				default:
-					st.CancelWrite()
 				}
+				st.CancelWrite()
+				if r, ok := r.(io.Closer); ok {
+					r.Close()
+				}
+				<-sent
 			}()
 		}
 		ev, err := readEvent(st)

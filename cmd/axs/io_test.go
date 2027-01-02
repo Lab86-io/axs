@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lab86-io/axs/internal/client"
+	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
@@ -145,19 +148,32 @@ func TestIdlePipe(t *testing.T) {
 			t.Errorf("axs %q: %q %q after %v", arg, out, errs, took)
 		}
 	}
-	// What does gets an end, and the user a word about it.
+	// axs run goes on waiting, as ssh does, and says so.
+	r, w, _ := os.Pipe()
+	c := b.cmd("", "run", host, "--wait", "500ms", "--", "cat")
+	var o, e bytes.Buffer
+	c.Stdin, c.Stdout, c.Stderr = r, &o, &e
+	c.Start()
+	r.Close()
+	time.Sleep(3 * time.Second)
+	io.WriteString(w, "late")
+	w.Close()
+	if err := c.Wait(); err != nil || o.String() != "late" || strings.Count(e.String(), "add -n") != 1 {
+		t.Errorf("run: %v %q %q", err, &o, &e)
+	}
+	// With axs exec, what does gets an end, and the user a word about it.
 	out, errs, _ := run("exec", host, "--wait", "1s", "--", "cat")
 	if r := result(t, out); r.State != wire.Exited || *r.ExitCode != 0 || !strings.Contains(errs, "-i to wait longer") {
 		t.Errorf("%+v %q", r, errs)
 	}
 	// A long job goes on, and is not taken for one whose input broke off.
 	out, _, _ = run("exec", host, "--wait", "1s", "--", "sleep", "4")
-	r := result(t, out)
-	if r.State != wire.Running {
-		t.Fatalf("%+v", r)
+	job := result(t, out)
+	if job.State != wire.Running {
+		t.Fatalf("%+v", job)
 	}
-	if r = result(t, b.must("wait", host, r.Job)); r.State != wire.Exited || r.Reason != "" {
-		t.Errorf("%+v", r)
+	if job = result(t, b.must("wait", host, job.Job)); job.State != wire.Exited || job.Reason != "" {
+		t.Errorf("%+v", job)
 	}
 }
 
@@ -260,5 +276,23 @@ func TestHeadAndTailCountLines(t *testing.T) {
 	}
 	if out := call("axs_job", obj{"host": host, "action": "wait", "job": job, "head": 1}); !strings.Contains(out, `1\\n`) || strings.Contains(out, `2\\n`) {
 		t.Errorf("mcp wait: %s", out)
+	}
+}
+
+// Fewer lines than asked for must not pass for all there are.
+func TestMissingLinesAreMentioned(t *testing.T) {
+	id, err := ident.LoadOrCreate(filepath.Join(t.TempDir(), "key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client.New(id, ident.Address{Key: id.Pub, Addr: "127.0.0.1:1"}, "")
+	defer c.Close()
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for want, text := range map[bool]string{true: strings.Repeat("x", 9999) + "\n2\n3\n", false: "1\n2\n" + strings.Repeat("x", 9999)} {
+		r := &wire.JobResult{Stdout: wire.MakeOutput(int64(len(text)), []byte(text[:4096]), nil)}
+		if (excerpt{head: 2}).cut(gone, c, r, false); (r.Note != "") != want || r.Stdout.Omitted == nil {
+			t.Errorf("note %q, left out %v", r.Note, r.Stdout.Omitted)
+		}
 	}
 }
