@@ -31,11 +31,16 @@ func defaultListen() string { return ":" + strconv.Itoa(wire.DefaultPort) }
 func cmdServe(fs *flag.FlagSet, in []string) {
 	listen := fs.String("listen", defaultListen(), "")
 	quiet := fs.Bool("quiet", false, "")
+	metadata := fs.Bool("audit-metadata", false, "omit arguments, scripts, paths and destinations from the audit log")
 	background := fs.Bool("background", false, "")
 	noTCP := fs.Bool("no-tcp", false, "")
 	parse(fs, in)
 	if *background {
-		if err := startBackground(*listen); err != nil {
+		var options []string
+		if *metadata {
+			options = append(options, "--audit-metadata")
+		}
+		if err := startBackground(*listen, options...); err != nil {
 			die(err)
 		}
 		return
@@ -44,6 +49,7 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
+	s.AuditMetadata = *metadata
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	saveFile(pidPath(), os.Getpid())
@@ -299,7 +305,7 @@ func isAXS(pid int) bool {
 }
 
 // startBackground runs the server detached and waits until it answers.
-func startBackground(listen string) error {
+func startBackground(listen string, options ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -313,7 +319,7 @@ func startBackground(listen string) error {
 		return err
 	}
 	defer log.Close()
-	cmd := exec.Command(exe, "serve", "--listen", listen)
+	cmd := exec.Command(exe, append([]string{"serve", "--listen", listen}, options...)...)
 	cmd.Stdout, cmd.Stderr, cmd.SysProcAttr = log, log, detached()
 	if err := cmd.Start(); err != nil {
 		return err

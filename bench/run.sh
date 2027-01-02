@@ -7,6 +7,14 @@
 # bench/run.sh record makes the recording on the website instead.
 set -e
 cd "$(dirname "$0")/.."
+# Local agent operations, with no Docker or external host.
+if [ "$1" = pages ]; then
+  exec python3 bench/pages.py "${2:?give the absolute path to the baseline axs executable}"
+fi
+if [ "$1" = agent ]; then
+  shift
+  exec go test ./internal/server -run '^$' -bench '^Benchmark(ReadPage|JobList|Launch|Admission)$' -benchmem "$@"
+fi
 if [ $# = 0 ]; then
   bench/run.sh start type:0 type:5 redraw outage:5 $(for i in 1 2 3 4 5 6 7 8 9; do echo outage:20:$i; done) stop bulk:0 bulk:1 files >/dev/null
   exec bench/run.sh lan # by itself, because it needs all the processors

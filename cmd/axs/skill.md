@@ -44,9 +44,15 @@ Errors are JSON too, on stderr, with exit code 255. Read two fields:
 To make an important command safe to repeat, choose the id yourself:
 `axs exec HOST --id deploy-2026-01-05-a -- ./deploy.sh`
 
-Repeat the very same command line: with another command or `--wait`, the id is refused with `id_conflict` and nothing runs, and with another `--head` or `--tail` it may be. The result of a repeat has `replayed: true`. So can a first call, if the connection broke and axs repeated it by itself; it ran once either way. The MCP tool `axs_exec` takes the same `id`.
+If the reply is lost, check first with `axs jobs HOST --id deploy-2026-01-05-a` using the same client key. This only looks up the original command. Inspect its state and exit code. A missing job can mean it expired or is inaccessible. Never assume a missing job makes it safe to run again.
+
+The host remembers completed jobs for at least 24 hours. Repeating an identical request during retention returns the original job with `replayed: true`. Keep all arguments and stdin identical. CLI streams cannot be checked for changed input.
+
+With MCP, supply `id` to `axs_exec` or `axs_terminal` action `open`. Use `axs_job` action `lookup` with `request_id` to recover the result. Check `outcome` even when the tool succeeds. If terminal input delivery is uncertain, inspect the screen before typing again. Only `open` takes a retry ID. Check `axs_info.features` for `exec.stdin_tag` before sending buffered stdin. Older hosts reject it.
 
 ## Files
+
+When `axs_info.features` includes `fs.read.snapshot`, page through a file up to 32 MiB with `axs_read` and `snapshot: "new"`. Pass the returned token as `snapshot` on later reads of that path. Advance the offset by the returned byte length. On `snapshot_unavailable`, discard the earlier pages and start over. Omit the token for a fresh read.
 
     axs read HOST /etc/hosts
     axs edit HOST '~/app/config.toml' --old 'port = 80' --new 'port = 8080'

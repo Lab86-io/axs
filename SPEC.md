@@ -150,7 +150,7 @@ Codes:
 
 - Requests: `unauthorized` `forbidden` `stale` `id_conflict` `bad_request` `bad_version` `unknown_op` `internal` `join` `join_failed` `not_pairing` `pair_failed`
 - Jobs: `not_found` (no such program) `bad_cwd` `spawn_failed` `unsafe_argument` `too_many_jobs` `no_such_job` `not_running` `not_reading` `no_screen` `too_many_viewers`
-- Files: `not_found` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
+- Files: `not_found` `snapshot_unavailable` `precondition_failed` `no_match` `ambiguous` `body_mismatch` `body_interrupted` `not_a_file` `is_symlink` `too_large` `os_denied` `io_error`
 - Tunnels: `connect_failed` `listen_failed` `no_such_conn` `too_many_connections` `reset`
 - Added by clients: `unreachable` `connection_lost` `host_key_mismatch` `bad_response`
 
@@ -164,6 +164,7 @@ Codes:
 | `script` | Instead of `argv`: text for the user's login shell, as with SSH, or for PowerShell on Windows. If that shell cannot run commands, such as `nologin`, the server uses `/bin/sh`. For a certain shell, name it in `argv` |
 | `cwd`, `env` | Working directory (default: home) and extra variables |
 | `stdin` | `true` if stdin frames follow. Otherwise the command reads from `/dev/null`. A client should read the answer while it sends, because a command may end before its input does |
+| `stdin_tag` | Optional repeat marker for buffered stdin. A client that supplies it uses the lowercase SHA-256 hex digest of the input so changed input changes the request parameters. It is for matching retries only. The server streams the input and does not verify it against the marker. Older hosts refuse the field. Do not retry without it |
 | `pty` | `{"rows","cols","term","cell_w","cell_h","raw"}` to run in a terminal. Without `argv` or `script`, it runs the login shell |
 | `timeout_ms` | Stop the job after this long |
 | `wait_ms` | Return a `running` result after this long. Counted from the end of stdin |
@@ -323,6 +324,9 @@ An `error` event reports that one end's connection broke. What that end sent bef
 Paths are absolute or start with `~/`.
 
 - `fs.read` (`path`, `offset`, `limit`): a result, then exactly `length` bytes. Files up to 32 MiB include a `sha256` of the whole file.
+  - Optional `snapshot`: send `"new"` to keep that read for paging. The result includes an opaque `snapshot` string. Pass it on each subsequent read of the same path to read the same bytes and digest, even if the file is edited in place. A new snapshot of a file larger than 32 MiB fails with `too_large`.
+  - Each page requires current read access with the same client key and the same file. A missing, expired, replaced or evicted snapshot must fail instead of switching versions. On `snapshot_unavailable`, discard earlier pages before restarting. The reference host retains at most 32 snapshots and 64 MiB of file data for up to one minute. Restarting the host drops them.
+  - Omitting `snapshot` keeps the ordinary fresh read. Older hosts reject the new parameter with `bad_request`.
 - `fs.write` (`path`, `size`, `sha256`, `if_match`, `mode`, `mkdirs`, `mtime`): replaces the file atomically after checking the body against `size`, and against `sha256` if it is given. The result always holds the `sha256` of what was written. `if_match` is the expected current hash, or `absent`. `mtime`, in Unix milliseconds, is the time to give the file. A request with `mtime` is part of a copy that can be repeated, so the server does not need to flush each file to disk.
 - `fs.edit` (`path`, `old`, `new`, `all`, `if_match`): replaces exact text. It fails if `old` is missing, or occurs more than once without `all`.
 - `fs.mkdir` (`path`): makes a folder and those above it. An existing folder is no error.
@@ -332,6 +336,8 @@ Paths are absolute or start with `~/`.
 To copy a folder, a client lists the target, skips every file whose size and time already match, and sends the others as separate requests at the same time. That needs no operation of its own.
 
 `info` describes the host and what the calling key may do. It may also say how else to reach the host: `at` is its address and port on its own network, and `relay` is the address of the relay it is connected to (section 14). The answer to `pair` has the same two fields. The host proved its key, so a client may save both, but it must keep checking that key on every way.
+
+A host may also return `features` and `limits` in `info`. The feature names `exec.stdin_tag` and `fs.read.snapshot` advertise support for those optional parameters. They grant no permissions. The limits are `max_running` (jobs per host), `job_retention_ms` (minimum after completion), `snapshot_bytes` (maximum for one file) and `snapshot_ttl_ms` (maximum age). Earlier hosts omit these fields.
 
 ## 11. Access
 

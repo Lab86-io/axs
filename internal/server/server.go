@@ -41,8 +41,9 @@ const (
 )
 
 type Server struct {
-	MaxOutput int64         // bytes a job may spool before it is stopped
-	Recheck   time.Duration // how often open sessions are checked against the key file
+	MaxOutput     int64         // bytes a job may spool before it is stopped
+	AuditMetadata bool          // omit command arguments, scripts, paths and destinations from the audit log
+	Recheck       time.Duration // how often open sessions are checked against the key file
 
 	id    *ident.Identity
 	state string
@@ -56,7 +57,8 @@ type Server struct {
 
 	strangers *link.Gate // connections that nobody let in yet
 
-	fsMu sync.Mutex // serializes check-then-rename
+	fsMu      sync.Mutex // serializes check-then-rename
+	snapshots readSnapshots
 
 	auditMu sync.Mutex
 	audit   *os.File
@@ -150,6 +152,7 @@ func (s *Server) tidy(ctx context.Context) {
 		case <-t.C:
 		}
 		s.tun.sweep()
+		s.snapshots.expire(time.Now())
 		s.jobs.sweep()
 		if i%10 == 0 {
 			s.jobs.gc()
@@ -565,6 +568,9 @@ func (s *Server) abs(p string) (string, *wire.Error) {
 
 // prepare completes exec parameters and checks them against the caller's rights.
 func (s *Server) prepare(a *authz, p *wire.ExecParams) *wire.Error {
+	if tag := p.StdinTag; tag != "" && (!p.Stdin || len(tag) != sha256.Size*2 || strings.Trim(tag, "0123456789abcdef") != "") {
+		return wire.Refuse("bad_request", "stdin_tag requires stdin and a lowercase SHA-256 digest")
+	}
 	switch {
 	case p.Script != "" && len(p.Argv) > 0:
 		return wire.Refuse("bad_request", "give argv or script, not both")
@@ -809,6 +815,9 @@ func (b *bodyReader) Read(p []byte) (int, error) {
 
 func (s *Server) fsOp(st link.Stream, a *authz, req *wire.Request, p *wire.FSParams) *wire.Error {
 	r := reply{st}
+	if p.Snapshot != "" && req.Op != "fs.read" {
+		return wire.Refuse("bad_request", "snapshot is only for fs.read")
+	}
 	need := "fs.read"
 	if req.Op == "fs.write" || req.Op == "fs.edit" || req.Op == "fs.mkdir" {
 		need = "fs.write"
@@ -838,7 +847,7 @@ func (s *Server) fsOp(st link.Stream, a *authz, req *wire.Request, p *wire.FSPar
 	case "fs.mkdir":
 		out, e = s.fsMkdir(v, p.Path)
 	case "fs.read":
-		res, body, done, e := s.fsRead(v, p)
+		res, body, done, e := s.fsRead(v, a.peer, p)
 		if e != nil {
 			return e
 		}
@@ -940,11 +949,14 @@ func (s *Server) info(a *authz) *wire.Info {
 	}
 	return &wire.Info{Version: wire.Software, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		User: name, Home: s.home, Shell: userShell(), Time: time.Now().UnixMilli(),
-		Principal: a.peer, Caps: a.caps, Reach: s.reach()}
+		Principal: a.peer, Caps: a.caps, Reach: s.reach(),
+		Features: []string{"exec.stdin_tag", "fs.read.snapshot"},
+		Limits: &wire.Limits{MaxRunning: maxRunning, JobRetentionMs: jobRetention.Milliseconds(),
+			SnapshotBytes: hashLimit, SnapshotTTLMS: snapshotLife.Milliseconds()}}
 }
 
 // record appends one audit line per request. Env values and file contents are
-// left out; argv is logged as sent.
+// left out. Arguments are logged as sent unless AuditMetadata is set.
 func (s *Server) record(peer string, a *authz, req *wire.Request, e *wire.Error) {
 	short := func(s string) string { return strings.ToValidUTF8(s[:min(len(s), 64)], "") }
 	line := map[string]any{"ts": time.Now().UTC().Format(time.RFC3339Nano), "peer": peer, "op": short(req.Op), "id": short(req.ID)}
@@ -987,22 +999,24 @@ func (s *Server) record(peer string, a *authz, req *wire.Request, e *wire.Error)
 					line["shell"] = true
 				}
 			}
-			if p.Script != "" {
-				line["script"] = p.Script
-			}
-			if p.Addr != "" {
-				line["addr"] = p.Addr
-			}
-			if p.Argv != nil {
-				line["argv"] = p.Argv
-			}
 			if req.Op == "exec" || len(p.Start) > 0 {
 				line["job"] = wire.JobID(peer, id)
 			} else if p.Job != "" {
 				line["job"] = p.Job
 			}
-			if p.Path != "" {
-				line["path"] = p.Path
+			if !s.AuditMetadata {
+				if p.Script != "" {
+					line["script"] = p.Script
+				}
+				if p.Addr != "" {
+					line["addr"] = p.Addr
+				}
+				if p.Argv != nil {
+					line["argv"] = p.Argv
+				}
+				if p.Path != "" {
+					line["path"] = p.Path
+				}
 			}
 		}
 	}

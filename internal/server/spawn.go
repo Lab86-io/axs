@@ -222,7 +222,7 @@ func (s *Server) spawn(j *job, p *wire.ExecParams) *wire.Error {
 			s.logf("job %s: %v", j.meta.Job, err)
 		}
 		j.mu.Unlock()
-		close(j.done)
+		s.jobs.finish(j)
 	}()
 	go s.watch(j, time.Duration(p.TimeoutMs)*time.Millisecond)
 	return nil

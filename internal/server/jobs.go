@@ -1,6 +1,7 @@
 package server
 
 import (
+	"container/heap"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/wire"
@@ -18,6 +20,7 @@ import (
 const (
 	jobRetention   = 24 * time.Hour // must exceed 2x the freshness window
 	maxRunning     = 256
+	maxListed      = 100
 	killGrace      = 2 * time.Second
 	defaultView    = 8 << 10
 	tailPoll       = 15 * time.Millisecond
@@ -64,6 +67,18 @@ type jobTable struct {
 	mu  sync.Mutex
 	dir string
 	m   map[string]*job
+
+	// running counts jobs in m that have not finished, including those still
+	// starting. It rises only under mu, so launches cannot pass the limit
+	// together. It falls without mu, so a job can end while mu is held.
+	running atomic.Int64
+}
+
+// finish marks a job from startJob as done. Call it exactly once per job. The
+// place is free first, so whoever sees the job end can start another.
+func (t *jobTable) finish(j *job) {
+	t.running.Add(-1)
+	close(j.done)
 }
 
 func closedChan() chan struct{} { c := make(chan struct{}); close(c); return c }
@@ -128,25 +143,58 @@ func (t *jobTable) get(id string, a *authz) (*job, *wire.Error) {
 	return nil, wire.Refuse("no_such_job", "no job %q is visible to this key", id)
 }
 
+// oldestFirst is a min-heap on the start time, which never changes.
+type oldestFirst []*job
+
+func (h oldestFirst) Len() int           { return len(h) }
+func (h oldestFirst) Less(a, b int) bool { return h[a].meta.StartedAt < h[b].meta.StartedAt }
+func (h oldestFirst) Swap(a, b int)      { h[a], h[b] = h[b], h[a] }
+func (h *oldestFirst) Push(x any)        { *h = append(*h, x.(*job)) }
+func (h *oldestFirst) Pop() any {
+	n := len(*h) - 1
+	j := (*h)[n]
+	*h = (*h)[:n]
+	return j
+}
+
+// list returns the newest jobs that a may see, newest first. It summarizes
+// only those, however long the history is.
 func (t *jobTable) list(a *authz) []*wire.JobResult {
+	admin := a.admin()
 	t.mu.Lock()
-	var js []*job
+	// For an admin every job is visible. For other keys start small.
+	count := len(t.m)
+	if !admin {
+		count = min(count, maxListed)
+	}
+	js := make([]*job, 0, count)
 	for _, j := range t.m {
-		if j.meta.Peer == a.peer || a.admin() {
+		if admin || j.meta.Peer == a.peer {
 			js = append(js, j)
 		}
 	}
 	t.mu.Unlock()
-	out := []*wire.JobResult{}
+	// Compact in place. No step writes beyond the job we just read.
+	newest := oldestFirst(js[:0])
 	for _, j := range js {
-		<-j.ready
-		if r := j.summary(); j.meta.StartErr == nil {
-			out = append(out, r)
+		<-j.ready // StartErr is constant from here on
+		if j.meta.StartErr != nil {
+			continue
+		}
+		if len(newest) < maxListed {
+			newest = append(newest, j)
+			if len(newest) == maxListed && len(js) > maxListed {
+				heap.Init(&newest)
+			}
+		} else if j.meta.StartedAt > newest[0].meta.StartedAt {
+			newest[0] = j
+			heap.Fix(&newest, 0)
 		}
 	}
-	sort.Slice(out, func(a, b int) bool { return out[a].StartedAt > out[b].StartedAt })
-	if len(out) > 100 {
-		out = out[:100]
+	sort.Slice(newest, func(a, b int) bool { return newest[a].meta.StartedAt > newest[b].meta.StartedAt })
+	out := make([]*wire.JobResult, len(newest)) // not nil: an empty list is [] in JSON
+	for i, j := range newest {
+		out[i] = j.summary()
 	}
 	return out
 }
@@ -190,13 +238,7 @@ func (s *Server) startJob(a *authz, reqID string, raw []byte, p *wire.ExecParams
 		<-j.ready
 		return j, true, j.meta.StartErr
 	}
-	running := 0
-	for _, o := range s.jobs.m {
-		if !o.finished() {
-			running++
-		}
-	}
-	if running >= maxRunning {
+	if running := s.jobs.running.Load(); running >= maxRunning {
 		s.jobs.mu.Unlock()
 		e := wire.Refuse("too_many_jobs", "%d jobs are already running", running)
 		e.Retry = "same_id"
@@ -209,6 +251,7 @@ func (s *Server) startJob(a *authz, reqID string, raw []byte, p *wire.ExecParams
 			State: wire.Running, PTY: p.PTY != nil, StartedAt: time.Now().UnixMilli()},
 	}
 	s.jobs.m[id] = j
+	s.jobs.running.Add(1)
 	s.jobs.mu.Unlock()
 
 	if e := s.spawn(j, p); e != nil {
@@ -216,7 +259,7 @@ func (s *Server) startJob(a *authz, reqID string, raw []byte, p *wire.ExecParams
 		j.meta.StartErr, j.meta.State, j.meta.EndedAt = e, "not_started", time.Now().UnixMilli()
 		j.save()
 		j.mu.Unlock()
-		close(j.done)
+		s.jobs.finish(j)
 		close(j.ready)
 		return nil, false, e
 	}

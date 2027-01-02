@@ -202,7 +202,7 @@ func (s *Server) fsMkdir(v view, p string) (*wire.FSResult, *wire.Error) {
 }
 
 // fsRead returns a description and a reader for exactly r.Length bytes.
-func (s *Server) fsRead(v view, q *wire.FSParams) (*wire.FSResult, io.Reader, func(), *wire.Error) {
+func (s *Server) fsRead(v view, peer string, q *wire.FSParams) (*wire.FSResult, io.Reader, func(), *wire.Error) {
 	// O_NONBLOCK keeps a FIFO from hanging the open.
 	f, err := v.openFile(q.Path, os.O_RDONLY|oNonblock, 0)
 	if err != nil {
@@ -225,19 +225,56 @@ func (s *Server) fsRead(v view, q *wire.FSParams) (*wire.FSResult, io.Reader, fu
 		}
 		r.EOF = r.Offset+r.Length == r.Size
 	}
+	if q.Snapshot != "" && q.Snapshot != "new" {
+		defer f.Close()
+		page := s.snapshots.find(peer, q.Path, q.Snapshot, st)
+		if page == nil {
+			return nil, nil, nil, wire.Refuse("snapshot_unavailable", "snapshot no longer available; start a new read")
+		}
+		r = describe(q.Path, page.file)
+		r.Size, r.SHA256, r.Snapshot = int64(len(page.data)), page.digest, page.token
+		span()
+		return r, bytes.NewReader(page.data[r.Offset : r.Offset+r.Length]), func() {}, nil
+	}
 	if r.Size <= hashLimit {
-		// Hash and body come from one read, so they always agree.
-		b, err := io.ReadAll(io.LimitReader(f, hashLimit+1))
+		// The stat size is a hint. Virtual files can report zero and
+		// ordinary files can change between stat and read.
+		data, err := readForHash(f, max(r.Size, 0))
 		f.Close()
 		if err != nil {
 			return nil, nil, nil, fsErr(err)
 		}
-		r.Size, r.SHA256 = int64(len(b)), sha(b)
+		if len(data) > hashLimit {
+			return nil, nil, nil, wire.Refuse("too_large", "file grew beyond the read limit; retry the read")
+		}
+		r.Size, r.SHA256 = int64(len(data)), sha(data)
+		if q.Snapshot == "new" {
+			r.Snapshot = s.snapshots.keep(peer, q.Path, r.SHA256, st, data)
+		}
 		span()
-		return r, bytes.NewReader(b[r.Offset : r.Offset+r.Length]), func() {}, nil
+		return r, bytes.NewReader(data[r.Offset : r.Offset+r.Length]), func() {}, nil
+	}
+	if q.Snapshot == "new" {
+		f.Close()
+		return nil, nil, nil, wire.Refuse("too_large", "snapshots are limited to %d bytes", hashLimit)
 	}
 	span()
 	return r, io.NewSectionReader(f, r.Offset, r.Length), func() { f.Close() }, nil
+}
+
+// Read once into an exact-sized allocation in the common case. Probe for
+// growth and EOF separately so a full buffer never forces a second copy.
+func readForHash(r io.Reader, size int64) ([]byte, error) {
+	data := make([]byte, size)
+	n, err := io.ReadFull(r, data)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		return data[:n], nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	extra, err := io.ReadAll(io.LimitReader(r, hashLimit+1-size))
+	return append(data, extra...), err
 }
 
 // staged is a fully written temp file next to its target.

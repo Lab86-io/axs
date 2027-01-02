@@ -187,7 +187,8 @@ type ExecParams struct {
 	Script    string            `json:"script,omitempty"` // run by the login shell, or PowerShell on Windows
 	Cwd       string            `json:"cwd,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
-	Stdin     bool              `json:"stdin,omitempty"` // false: /dev/null
+	Stdin     bool              `json:"stdin,omitempty"`     // false: /dev/null
+	StdinTag  string            `json:"stdin_tag,omitempty"` // client-supplied retry marker for buffered input
 	PTY       *PTY              `json:"pty,omitempty"`
 	TimeoutMs int64             `json:"timeout_ms,omitempty"` // kill after; 0 = never
 	Stream    bool              `json:"stream,omitempty"`     // live frames instead of one result
@@ -498,18 +499,19 @@ func trimStartRune(b []byte) []byte {
 }
 
 type FSParams struct {
-	Path    string `json:"path"`
-	Offset  int64  `json:"offset,omitempty"`
-	Limit   int64  `json:"limit,omitempty"`
-	Size    int64  `json:"size,omitempty"`     // fs.write: declared body size
-	SHA256  string `json:"sha256,omitempty"`   // fs.write: declared body hash, if known beforehand
-	IfMatch string `json:"if_match,omitempty"` // sha256 of the current file, or "absent"
-	Mode    uint32 `json:"mode,omitempty"`
-	MTime   int64  `json:"mtime,omitempty"` // fs.write: unix ms to give the file
-	Mkdirs  bool   `json:"mkdirs,omitempty"`
-	Old     string `json:"old,omitempty"` // fs.edit
-	New     string `json:"new,omitempty"`
-	All     bool   `json:"all,omitempty"`
+	Path     string `json:"path"`
+	Offset   int64  `json:"offset,omitempty"`
+	Limit    int64  `json:"limit,omitempty"`
+	Snapshot string `json:"snapshot,omitempty"` // fs.read: "new" or the token from a previous page
+	Size     int64  `json:"size,omitempty"`     // fs.write: declared body size
+	SHA256   string `json:"sha256,omitempty"`   // fs.write: declared body hash, if known beforehand
+	IfMatch  string `json:"if_match,omitempty"` // sha256 of the current file, or "absent"
+	Mode     uint32 `json:"mode,omitempty"`
+	MTime    int64  `json:"mtime,omitempty"` // fs.write: unix ms to give the file
+	Mkdirs   bool   `json:"mkdirs,omitempty"`
+	Old      string `json:"old,omitempty"` // fs.edit
+	New      string `json:"new,omitempty"`
+	All      bool   `json:"all,omitempty"`
 }
 
 type FSResult struct {
@@ -522,6 +524,7 @@ type FSResult struct {
 	Offset   int64   `json:"offset,omitempty"`
 	Length   int64   `json:"length,omitempty"` // fs.read: bytes that follow
 	EOF      bool    `json:"eof,omitempty"`
+	Snapshot string  `json:"snapshot,omitempty"`
 	Replaced int     `json:"replaced,omitempty"`
 	Entries  []Entry `json:"entries,omitempty"`
 	More     int     `json:"more,omitempty"` // fs.list: entries not returned
@@ -535,17 +538,26 @@ type Entry struct {
 	Mode  uint32 `json:"mode,omitempty"` // permission bits
 }
 
+type Limits struct {
+	MaxRunning     int   `json:"max_running"`
+	JobRetentionMs int64 `json:"job_retention_ms"`
+	SnapshotBytes  int64 `json:"snapshot_bytes"`
+	SnapshotTTLMS  int64 `json:"snapshot_ttl_ms"`
+}
+
 type Info struct {
-	Version   string `json:"version"`
-	Hostname  string `json:"hostname"`
-	OS        string `json:"os"`
-	Arch      string `json:"arch"`
-	User      string `json:"user"`
-	Home      string `json:"home"`
-	Shell     string `json:"shell"`
-	Time      int64  `json:"time"`
-	Principal string `json:"principal"`
-	Caps      []Caps `json:"caps"` // every entry must allow an action
+	Version   string   `json:"version"`
+	Hostname  string   `json:"hostname"`
+	OS        string   `json:"os"`
+	Arch      string   `json:"arch"`
+	User      string   `json:"user"`
+	Home      string   `json:"home"`
+	Shell     string   `json:"shell"`
+	Time      int64    `json:"time"`
+	Principal string   `json:"principal"`
+	Caps      []Caps   `json:"caps"` // every entry must allow an action
+	Features  []string `json:"features,omitempty"`
+	Limits    *Limits  `json:"limits,omitempty"`
 	Reach
 }
 

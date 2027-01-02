@@ -64,6 +64,11 @@ func cacheFor(sessions, what string) *fileCache {
 	return &fileCache{path: filepath.Join(sessions, hex.EncodeToString(h[:12]))}
 }
 
+// JobID resolves an exec request made by this identity without sending it again.
+func (c *Client) JobID(requestID string) string {
+	return wire.JobID(c.id.Pub, requestID)
+}
+
 func NewID() string {
 	var b [16]byte
 	rand.Read(b[:])

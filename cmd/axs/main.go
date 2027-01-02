@@ -68,6 +68,7 @@ Commands
       --head LINES  --tail LINES (exec: show only the start or the end of the output)
       --clean (drop escape codes and progress redraws)  --pty (exec: with a screen)
   axs jobs HOST                   axs wait HOST JOB [--wait DUR] [--head LINES] [--tail LINES]
+  axs jobs HOST --id REQUEST_ID   look up an exec result without running anything
   axs kill HOST JOB [--signal TERM]
   axs output HOST JOB [--stream stderr] [--offset N] [--limit N]
   axs screen HOST JOB [--settle 300ms]      print a terminal's screen as text
@@ -101,7 +102,7 @@ Machines and access
 
 On the machine you connect to
   axs service install [--listen ADDR] [--tailnet]    axs service uninstall|status
-  axs serve [--listen :7422 | --listen tailscale]
+  axs serve [--listen :7422 | --listen tailscale] [--audit-metadata]
   axs authorize                   list who may connect
   axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
   axs authorize KEY [--name N]    let in one key; axs address prints what that client needs
@@ -788,6 +789,16 @@ func asError(err error) *wire.Error {
 
 func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	var p wire.JobParams
+	var requestID string
+	if cmd == "jobs" {
+		fs.Func("id", "look up an exec request", func(id string) error {
+			if !wire.ValidID(id) {
+				return errors.New("id must be 16-64 characters of [A-Za-z0-9_-]")
+			}
+			requestID = id
+			return nil
+		})
+	}
 	wait := fs.Duration("wait", 60*time.Second, "")
 	fs.StringVar(&p.Signal, "signal", "TERM", "")
 	fs.StringVar(&p.Stream, "stream", "stdout", "")
@@ -795,8 +806,8 @@ func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	fs.Int64Var(&p.Limit, "limit", 0, "")
 	show := lineFlags(fs)
 	a := parse(fs, in)
-	if cmd == "jobs" {
-		a.need(1, "jobs HOST")
+	if cmd == "jobs" && requestID == "" {
+		a.need(1, "jobs HOST [--id REQUEST_ID]")
 		out := []wire.JobResult{}
 		call(ctx, a.pos[0], "job.list", nil, &out)
 		for _, j := range out {
@@ -804,15 +815,24 @@ func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		}
 		return
 	}
-	a.need(2, cmd+" HOST JOB")
-	p.Job = a.pos[1]
+	if cmd == "jobs" {
+		a.need(1, "jobs HOST --id REQUEST_ID")
+		// A zero wait blocks until exit. Use the shortest positive wait.
+		*wait = time.Millisecond
+	} else {
+		a.need(2, cmd+" HOST JOB")
+		p.Job = a.pos[1]
+	}
 	var r wire.JobResult
 	switch cmd {
-	case "wait":
+	case "wait", "jobs":
 		p.View = show.view(wait.Milliseconds(), false)
 		c, err := dial(a.pos[0])
 		if err != nil {
 			die(err)
+		}
+		if cmd == "jobs" {
+			p.Job = c.JobID(requestID)
 		}
 		if err = c.Call(ctx, "job.wait", p, 0, nil, &r, nil); err == nil {
 			show.cut(ctx, c, &r, false)
@@ -822,7 +842,9 @@ func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 			die(err)
 		}
 		printJSON(os.Stdout, r)
-		os.Exit(exitCode(&r))
+		if cmd == "wait" {
+			os.Exit(exitCode(&r))
+		}
 	case "kill":
 		call(ctx, a.pos[0], "job.signal", p, &r)
 		printJSON(os.Stdout, r)

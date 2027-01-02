@@ -206,7 +206,34 @@ axs skill --install               # or a guide for those that run commands
 
 `--install` puts the guide where the agents on this machine look for skills: Claude Code, Codex, Gemini CLI, OpenCode and Cursor. `axs up` offers to do the same. `axs skill` alone prints it, for any other agent.
 
-Errors say whether the command ran and whether to try again. A command sent twice with the same `--id` (16 to 64 letters, digits, `-` or `_`) runs once. The MCP tool `axs_exec` takes an `id` for the same purpose. To lend an agent less than you have:
+### Recover a command after losing its reply
+
+Choose a fresh request ID (16 to 64 letters, digits, `-` or `_`) before starting work. With the same key on the same host, check the job without submitting the command again.
+
+```sh
+axs exec robot --id build-2027-01-02-a -- make test
+axs jobs robot --id build-2027-01-02-a
+```
+
+The lookup prints the job, including its current state. Its own exit code tells you whether the lookup succeeded. Check the job's `exit_code` for the command. The host retains completed jobs for at least 24 hours. A missing job may have expired or be invisible to your key. It does not prove that nothing ran.
+
+- With MCP, use `axs_exec` or `axs_terminal` action `open` with `id`. Check with `axs_job` action `lookup` and `request_id`. The same launch request during retention reuses the job. Changed arguments or changed buffered MCP stdin yield `id_conflict`. Streaming CLI input has no such check.
+- Execution, wait and lookup return JSON text and structured content. Read `outcome` for `running`, `succeeded`, `failed` or `unknown`. A program can exit 7 even though MCP delivered its result successfully.
+- Terminal `type` and `screen` take a job ID and reject a retry `id`. Check the screen before retyping after a disconnect.
+
+### Page through a file
+
+For files up to 32 MiB, `axs_read` with `snapshot: "new"` returns a token. Send it as `snapshot` with the next byte offset for every subsequent page. The host checks access again and returns bytes and the digest from the first read. Ordinary reads always read the current file. Use the returned digest as `if_match` for a conditional edit.
+
+The token lasts at most one minute. Replacement or eviction can end it sooner. The cache holds at most 32 entries and 64 MiB of file data. On `snapshot_unavailable`, discard the earlier pages and start over. Use `axs cp` for bulk transfers.
+
+**Compatibility.** Check `axs_info.features` for `fs.read.snapshot` and `exec.stdin_tag`. Upgrade the server first. A 0.5.2 server accepts ordinary reads, lookup and commands without input from the new bridge, but rejects snapshot requests and buffered MCP stdin with `bad_request`. The new server accepts existing clients. For local measurements run `bench/run.sh pages /absolute/path/to/old/axs` and `bench/run.sh agent`.
+
+### Limit access and logging
+
+Run `axs serve --audit-metadata` to omit arguments, scripts, file paths and network destinations from new audit lines. The log still records identity, request and job IDs, time, operation and errors. Existing logs, retained job metadata and output are unchanged. Keep secrets out of arguments and IDs.
+
+This example gives an agent a one-hour grant for a specific command and path.
 
 ```sh
 axs grant robot ed25519:… --ttl 1h --exec 'git status' --path /srv/app
