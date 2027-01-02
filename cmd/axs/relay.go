@@ -267,14 +267,13 @@ func updateHost(name string, old, now hostEntry) {
 	if old.Addr == now.Addr && old.Relay == now.Relay {
 		return
 	}
-	m, err := loadHosts()
-	if err != nil {
-		return
-	}
-	if h, ok := m[name]; ok && h.Addr == old.Addr && h.Relay == old.Relay {
-		h.Addr, h.Relay = now.Addr, now.Relay
-		saveHost(name, h)
-	}
+	changeHosts(func(m map[string]hostEntry) error {
+		if h, ok := m[name]; ok && h.Addr == old.Addr && h.Relay == old.Relay {
+			h.Addr, h.Relay = now.Addr, now.Relay
+			m[name] = h
+		}
+		return nil
+	})
 }
 
 // sshTarget is the machine in USER@HOST.

@@ -3,7 +3,9 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -122,5 +124,29 @@ func TestEveryCopyStaysCurrent(t *testing.T) {
 		if all := strings.Fields(guidesIn(t, dir)); len(all) != 2 {
 			t.Errorf("%s: %v", agent, all)
 		}
+	}
+}
+
+func TestGuideWrittenByManyAtOnce(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "axs", "SKILL.md")
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Go(func() {
+			if err := writeGuide(path); err != nil && runtime.GOOS != "windows" { // which refuses to replace a file while another does
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	b, err := os.ReadFile(path)
+	if err != nil || string(b) != skill {
+		t.Errorf("%v, %.20q", err, b)
+	}
+	if st, err := os.Stat(path); err == nil && runtime.GOOS != "windows" && st.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v", st.Mode())
+	}
+	if all, _ := os.ReadDir(filepath.Dir(path)); len(all) != 1 {
+		t.Errorf("left behind: %v", all)
 	}
 }

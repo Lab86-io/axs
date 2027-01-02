@@ -157,6 +157,8 @@ func TestLongCommandIsAskedForAgain(t *testing.T) {
 func TestRefusalAfterALostAttempt(t *testing.T) {
 	t.Parallel()
 	for code, want := range map[string]string{"forbidden": wire.ExecUnknown, "unauthorized": wire.ExecUnknown, "too_many_jobs": wire.ExecUnknown,
+		"id_conflict": wire.ExecNo, // an attempt that ran would have been found again
+
 		"spawn_failed": wire.ExecNo, "not_found": wire.ExecNo} {
 		c := fakeClient(t, func(n int, st link.Stream, conn link.Conn) {
 			if n == 1 {
