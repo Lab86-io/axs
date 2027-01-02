@@ -22,11 +22,13 @@ import (
 // whatever the system provides for that.
 func cmdService(fs *flag.FlagSet, in []string) {
 	listen := fs.String("listen", "", "")
+	policy := policyFlags(fs)
 	open := fs.Bool("tailnet", false, "") // let the user's other devices in
 	keep := fs.Bool("keep", false, "")    // leave a server that already answers alone
 	a := parse(fs, in)
+	policy.validate()
 	if len(a.pos) != 1 {
-		die(errors.New("usage: axs service install [--listen ADDR] [--tailnet] | uninstall | status"))
+		die(errors.New("usage: axs service install [--listen ADDR] [--tailnet] [--max-jobs N] [--audit-metadata] | uninstall | status"))
 	}
 	exe, err := program()
 	if err != nil {
@@ -46,7 +48,7 @@ func cmdService(fs *flag.FlagSet, in []string) {
 		if *keep && listening(*listen) {
 			return
 		}
-		err = m.install(exe, *listen)
+		err = m.install(exe, *listen, *policy)
 	case "uninstall":
 		err = m.uninstall()
 	case "status":
@@ -96,14 +98,14 @@ func startService(listen string) (string, error) {
 	if listen == "" {
 		listen = usualListen()
 	}
-	if err := manager().install(exe, listen); err != nil {
+	if err := manager().install(exe, listen, servePolicy{}); err != nil {
 		return "", err
 	}
 	return runningAt(), nil
 }
 
 type serviceManager interface {
-	install(exe, listen string) error
+	install(exe, listen string, policy servePolicy) error
 	uninstall() error
 	status() error
 }
@@ -161,9 +163,9 @@ func systemdQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%", "$", "$$").Replace(s) + `"`
 }
 
-func (s systemd) unit(exe, listen, axsHome string) string {
+func (s systemd) unit(exe, listen, axsHome string, policy servePolicy) string {
 	u := "[Unit]\nDescription=AXS server\nAfter=network.target\n\n[Service]\n" +
-		"ExecStart=" + systemdQuote(exe) + " serve --quiet --listen " + systemdQuote(listen) + "\n" +
+		"ExecStart=" + systemdQuote(exe) + " serve --quiet " + strings.Join(append(policy.args(), "--listen"), " ") + " " + systemdQuote(listen) + "\n" +
 		"Restart=always\nRestartSec=1\n" +
 		"# Running jobs outlive a restart or upgrade of the server.\nKillMode=process\n"
 	target := "default.target"
@@ -177,18 +179,18 @@ func (s systemd) unit(exe, listen, axsHome string) string {
 	return u + "\n[Install]\nWantedBy=" + target + "\n"
 }
 
-func (s systemd) install(exe, listen string) error {
+func (s systemd) install(exe, listen string, policy servePolicy) error {
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
 		fmt.Fprintln(os.Stderr, "axs: this system has no systemd, so the server runs in the background until the next reboot")
 		if err := stopRunning(); err != nil {
 			return err
 		}
-		return startBackground(listen)
+		return startBackground(listen, policy.args()...)
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path()), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(s.path(), []byte(s.unit(exe, listen, os.Getenv("AXS_HOME"))), 0o644); err != nil {
+	if err := os.WriteFile(s.path(), []byte(s.unit(exe, listen, os.Getenv("AXS_HOME"), policy)), 0o644); err != nil {
 		return err
 	}
 	if err := sh("systemctl", s.ctl("daemon-reload")...); err != nil {
@@ -245,11 +247,15 @@ func (launchd) path() string {
 	return filepath.Join(h, "Library/LaunchAgents", label()+".plist")
 }
 
-func (launchd) plist(exe, listen, axsHome string) string {
+func (launchd) plist(exe, listen, axsHome string, policy servePolicy) string {
 	x := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
 	env := ""
 	if axsHome != "" {
 		env = "  <key>EnvironmentVariables</key><dict><key>AXS_HOME</key><string>" + x(axsHome) + "</string></dict>\n"
+	}
+	var options strings.Builder
+	for _, arg := range policy.args() {
+		fmt.Fprintf(&options, "    <string>%s</string>\n", x(arg))
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -257,7 +263,7 @@ func (launchd) plist(exe, listen, axsHome string) string {
   <key>Label</key><string>` + x(label()) + `</string>
   <key>ProgramArguments</key><array>
     <string>` + x(exe) + `</string><string>serve</string><string>--quiet</string>
-    <string>--listen</string><string>` + x(listen) + `</string>
+` + options.String() + `    <string>--listen</string><string>` + x(listen) + `</string>
   </array>
 ` + env + `  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -268,11 +274,11 @@ func (launchd) plist(exe, listen, axsHome string) string {
 `
 }
 
-func (l launchd) install(exe, listen string) error {
+func (l launchd) install(exe, listen string, policy servePolicy) error {
 	if err := os.MkdirAll(filepath.Dir(l.path()), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(l.path(), []byte(l.plist(exe, listen, os.Getenv("AXS_HOME"))), 0o644); err != nil {
+	if err := os.WriteFile(l.path(), []byte(l.plist(exe, listen, os.Getenv("AXS_HOME"), policy)), 0o644); err != nil {
 		return err
 	}
 	l.stop()
@@ -321,19 +327,23 @@ func (l launchd) status() error {
 
 type schtasks struct{}
 
-func (schtasks) install(exe, listen string) error {
+func taskCommand(exe, listen string, policy servePolicy) string {
+	return fmt.Sprintf(`"%s" serve --background %s`, exe, strings.Join(append(policy.args(), "--listen", listen), " "))
+}
+
+func (schtasks) install(exe, listen string, policy servePolicy) error {
 	if strings.ContainsAny(exe+listen, `"`) {
 		return errors.New("the program path contains a quote")
 	}
 	sh("schtasks", "/End", "/TN", "AXS")
-	run := fmt.Sprintf(`"%s" serve --background --listen %s`, exe, listen)
+	run := taskCommand(exe, listen, policy)
 	if err := sh("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", "AXS", "/RL", "LIMITED", "/TR", run); err != nil {
 		return err
 	}
 	if err := stopRunning(); err != nil {
 		return err
 	}
-	return startBackground(listen)
+	return startBackground(listen, policy.args()...)
 }
 
 func (schtasks) uninstall() error {

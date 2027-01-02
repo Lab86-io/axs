@@ -19,7 +19,7 @@ import (
 
 const (
 	jobRetention   = 24 * time.Hour // must exceed 2x the freshness window
-	maxRunning     = 256
+	DefaultMaxJobs = 256
 	maxListed      = 100
 	killGrace      = 2 * time.Second
 	defaultView    = 8 << 10
@@ -238,7 +238,7 @@ func (s *Server) startJob(a *authz, reqID string, raw []byte, p *wire.ExecParams
 		<-j.ready
 		return j, true, j.meta.StartErr
 	}
-	if running := s.jobs.running.Load(); running >= maxRunning {
+	if running := s.jobs.running.Load(); running >= int64(s.jobLimit()) {
 		s.jobs.mu.Unlock()
 		e := wire.Refuse("too_many_jobs", "%d jobs are already running", running)
 		e.Retry = "same_id"

@@ -538,6 +538,19 @@ type Entry struct {
 	Mode  uint32 `json:"mode,omitempty"` // permission bits
 }
 
+// Capacity describes a moment on a host. Optional measurements distinguish
+// an unavailable reading from a real zero.
+type Capacity struct {
+	OS                 string   `json:"os"`
+	Arch               string   `json:"arch"`
+	CPUs               int      `json:"cpus"`
+	RunningJobs        int      `json:"running_jobs"`
+	MaxJobs            int      `json:"max_jobs"`
+	Load1m             *float64 `json:"load_1m,omitempty"`
+	MemoryAvailableMiB *int64   `json:"memory_available_mib,omitempty"`
+	MemoryPressure     string   `json:"memory_pressure,omitempty"`
+}
+
 type Limits struct {
 	MaxRunning     int   `json:"max_running"`
 	JobRetentionMs int64 `json:"job_retention_ms"`

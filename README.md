@@ -206,6 +206,26 @@ axs skill --install               # or a guide for those that run commands
 
 `--install` puts the guide where the agents on this machine look for skills: Claude Code, Codex, Gemini CLI, OpenCode and Cursor. `axs up` offers to do the same. `axs skill` alone prints it, for any other agent.
 
+### Choose a machine for a new job
+
+Compare up to 16 saved hosts with unrestricted access. The CLI and MCP tool `axs_capacity` make read-only requests in parallel. The default deadline is two seconds for the group.
+
+```sh
+axs capacity build1,build2 --os linux --arch amd64 --min-memory-mib 4096
+```
+
+The JSON answer lists each host in order. Use the single name in `recommended` only if present. A timed-out host, a full host, a restricted key or an older server will have a status explaining why it was skipped. Check that the chosen host has the right project and tools. Passing the original comma-separated list to `axs exec` would run the command on every host.
+
+A host is skipped if its one-minute load reaches its CPU count or it reports memory pressure. The check scores each eligible host by the higher of two fractions, running jobs divided by the job limit and load divided by CPU count. The lowest score wins. Input order breaks ties. Hosts without a load measurement are considered last, using their job counts alone.
+
+Linux estimates available MiB using the smaller of system availability and room under visible cgroup v2 limits. macOS reports memory pressure. Other systems may report job capacity alone. A positive memory minimum excludes hosts without a numeric estimate.
+
+The result is advisory. No slot is reserved. Keep existing requests on their original host, including retries and recovery. A frozen host must respond again before axs can recover its results.
+
+To limit concurrency, set `--max-jobs N` on `axs serve` or `axs service install`. The default is 256 and the minimum is 1. A full server refuses new jobs with `too_many_jobs` and keeps lookup, cancellation and replay available. The limit counts jobs tracked by the current server process, including terminals. Other applications and processes left from a previous server are outside that count. Service installation restarts the server, so apply changes when idle and keep any existing listen and audit options.
+
+Run `bench/run.sh capacity` to try twenty simultaneous clients against a temporary four-slot server on loopback. It checks the recommendation, a replay at the limit, cancellation and a retry after a slot opens.
+
 ### Recover a command after losing its reply
 
 Choose a fresh request ID (16 to 64 letters, digits, `-` or `_`) before starting work. With the same key on the same host, check the job without submitting the command again.
@@ -231,7 +251,7 @@ The token lasts at most one minute. Replacement or eviction can end it sooner. T
 
 ### Limit access and logging
 
-Run `axs serve --audit-metadata` to omit arguments, scripts, file paths and network destinations from new audit lines. The log still records identity, request and job IDs, time, operation and errors. Existing logs, retained job metadata and output are unchanged. Keep secrets out of arguments and IDs.
+Use `--audit-metadata` with `axs serve` or `axs service install` to omit arguments, scripts, file paths and network destinations from new audit lines. The log still records identity, request and job IDs, time, operation and errors. Existing logs, retained job metadata and output are unchanged. Keep secrets out of arguments and IDs.
 
 This example gives an agent a one-hour grant for a specific command and path.
 

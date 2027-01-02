@@ -41,6 +41,7 @@ const (
 )
 
 type Server struct {
+	MaxJobs       int           // concurrent launches and running jobs, zero uses DefaultMaxJobs
 	MaxOutput     int64         // bytes a job may spool before it is stopped
 	AuditMetadata bool          // omit command arguments, scripts, paths and destinations from the audit log
 	Recheck       time.Duration // how often open sessions are checked against the key file
@@ -488,6 +489,16 @@ func (s *Server) dispatch(st link.Stream, c *conn, a *authz, req *wire.Request) 
 	switch {
 	case req.Op == "info":
 		r.event("result", s.info(a))
+		return nil
+
+	case req.Op == "capacity":
+		if !a.admin() {
+			return wire.Refuse("forbidden", "capacity requires unrestricted access")
+		}
+		if e := params(&struct{}{}); e != nil {
+			return e
+		}
+		r.event("result", s.capacity())
 		return nil
 
 	case req.Op == "join": // done already
@@ -950,8 +961,8 @@ func (s *Server) info(a *authz) *wire.Info {
 	return &wire.Info{Version: wire.Software, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		User: name, Home: s.home, Shell: userShell(), Time: time.Now().UnixMilli(),
 		Principal: a.peer, Caps: a.caps, Reach: s.reach(),
-		Features: []string{"exec.stdin_tag", "fs.read.snapshot"},
-		Limits: &wire.Limits{MaxRunning: maxRunning, JobRetentionMs: jobRetention.Milliseconds(),
+		Features: []string{"exec.stdin_tag", "fs.read.snapshot", "capacity"},
+		Limits: &wire.Limits{MaxRunning: s.jobLimit(), JobRetentionMs: jobRetention.Milliseconds(),
 			SnapshotBytes: hashLimit, SnapshotTTLMS: snapshotLife.Milliseconds()}}
 }
 

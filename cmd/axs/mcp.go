@@ -39,6 +39,13 @@ func tool(name, desc string, required []string, props obj) obj {
 var tools = []obj{
 	{"name": "axs_hosts", "description": "List the remote hosts that can be used: saved ones, and the user's own devices on their tailnet that run axs.",
 		"inputSchema": obj{"type": "object", "properties": obj{}}},
+	tool("axs_capacity", "Compare saved hosts before starting new work. Only use recommended when present. This checks capacity without reserving a slot or starting work. Never move or retry a prior request on a different host.", nil, obj{
+		"host":           str("Comma-separated list of 1 to 16 distinct saved names. Requires unrestricted access."),
+		"os":             str("Optional required OS, for example linux or darwin"),
+		"arch":           str("Optional required CPU architecture, for example amd64 or arm64"),
+		"min_memory_mib": num("Minimum estimated memory available. Positive values exclude hosts without this measurement."),
+		"timeout_ms":     num("Total deadline in milliseconds, from 1 through 30000. Default 2000."),
+	}),
 	tool("axs_info", "Describe a host: OS, user, home, shell, permissions, features and limits. Check for exec.stdin_tag before sending stdin and fs.read.snapshot before requesting snapshots.", nil, obj{}),
 	tool("axs_exec", "Run a command on a host. Give argv (no shell, no quoting) or script (run by the login shell, which axs_info names, or PowerShell on Windows). "+
 		"Returns stdout, stderr, exit_code, state and outcome (succeeded, failed, running or unknown). Check outcome even when the tool succeeds. If state is \"running\", the job continues on the host: follow it with axs_job. "+
@@ -169,6 +176,9 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		_, err := loadHosts()
 		b.near.look(ctx, 1500*time.Millisecond)
 		return obj{"hosts": b.near.hosts()}, err
+	}
+	if name == "axs_capacity" {
+		return capacityTool(ctx, raw)
 	}
 	var a toolArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
@@ -470,7 +480,7 @@ func mcp(ctx context.Context) {
 						t, _ := wire.Marshal(v)
 						reply := obj{"content": []obj{{"type": "text", "text": string(t)}}, "isError": err != nil}
 						// Keep the JSON text for older clients. Do not duplicate bulk file or log data.
-						if _, ok := v.(commandAnswer); ok || p.Name == "axs_exec" || err != nil {
+						if _, ok := v.(commandAnswer); ok || p.Name == "axs_exec" || p.Name == "axs_capacity" || err != nil {
 							reply["structuredContent"] = json.RawMessage(t)
 						}
 						send(m.ID, "result", reply)

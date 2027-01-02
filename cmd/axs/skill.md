@@ -18,6 +18,12 @@ Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean
 
 `offline` means that the machine cannot be reached now. It may be switched off or have no network, or axs may not run there. Try again later, and tell the owner if it stays that way.
 
+## Choose a host for new work
+
+If several saved hosts are suitable, use `axs capacity HOST1,HOST2 --timeout 2s` or MCP `axs_capacity` with `host` set to the same list. You can require `--os linux`, `--arch amd64` or a memory estimate such as `--min-memory-mib 4096`. Only unrestricted keys can see capacity. Older hosts return `unsupported`.
+
+Read `recommended` and check the project exists there. If no host is recommended, check the individual statuses. The check does not launch or reserve anything. Pass just the chosen host to exec. Passing a list starts one job on every host. After any launch attempt keep its request ID and host together. Never assume a timeout makes it safe to repeat the work on another machine.
+
 ## Run a command
 
     axs exec HOST -- git -C /srv/app status --short

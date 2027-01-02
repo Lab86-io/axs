@@ -28,19 +28,47 @@ import (
 
 func defaultListen() string { return ":" + strconv.Itoa(wire.DefaultPort) }
 
+// The same options must survive the handoff to a service manager or a
+// detached child. Only validated numbers and fixed flags go in the service.
+type servePolicy struct {
+	maxJobs  int
+	metadata bool
+}
+
+func policyFlags(fs *flag.FlagSet) *servePolicy {
+	var p servePolicy
+	fs.IntVar(&p.maxJobs, "max-jobs", server.DefaultMaxJobs, "maximum concurrent jobs")
+	fs.BoolVar(&p.metadata, "audit-metadata", false, "omit arguments, scripts, paths and destinations from the audit log")
+	return &p
+}
+
+func (p servePolicy) validate() {
+	if p.maxJobs < 1 || p.maxJobs > server.DefaultMaxJobs {
+		die(fmt.Errorf("--max-jobs must be between 1 and %d", server.DefaultMaxJobs))
+	}
+}
+
+func (p servePolicy) args() []string {
+	var options []string
+	if p.maxJobs > 0 && p.maxJobs != server.DefaultMaxJobs {
+		options = append(options, "--max-jobs", strconv.Itoa(p.maxJobs))
+	}
+	if p.metadata {
+		options = append(options, "--audit-metadata")
+	}
+	return options
+}
+
 func cmdServe(fs *flag.FlagSet, in []string) {
 	listen := fs.String("listen", defaultListen(), "")
 	quiet := fs.Bool("quiet", false, "")
-	metadata := fs.Bool("audit-metadata", false, "omit arguments, scripts, paths and destinations from the audit log")
+	policy := policyFlags(fs)
 	background := fs.Bool("background", false, "")
 	noTCP := fs.Bool("no-tcp", false, "")
 	parse(fs, in)
+	policy.validate()
 	if *background {
-		var options []string
-		if *metadata {
-			options = append(options, "--audit-metadata")
-		}
-		if err := startBackground(*listen, options...); err != nil {
+		if err := startBackground(*listen, policy.args()...); err != nil {
 			die(err)
 		}
 		return
@@ -49,7 +77,7 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 	if err != nil {
 		die(err)
 	}
-	s.AuditMetadata = *metadata
+	s.AuditMetadata, s.MaxJobs = policy.metadata, policy.maxJobs
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	saveFile(pidPath(), os.Getpid())

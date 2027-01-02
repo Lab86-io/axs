@@ -8,6 +8,9 @@
 set -e
 cd "$(dirname "$0")/.."
 # Local agent operations, with no Docker or external host.
+if [ "$1" = capacity ]; then
+  exec python3 bench/capacity.py
+fi
 if [ "$1" = pages ]; then
   exec python3 bench/pages.py "${2:?give the absolute path to the baseline axs executable}"
 fi

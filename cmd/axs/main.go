@@ -53,6 +53,8 @@ Agents
   axs ask HOST "PROMPT"           open claude, codex, gemini, cursor-agent or opencode there with a prompt
       -p (print the answer)  --with NAME (or $AXS_AGENT)  --cwd DIR  -- OPTIONS (for the agent)
       --here (the agent runs on this machine and works on HOST)
+  axs capacity HOST[,HOST...]     compare saved hosts for a new job without running it
+      --timeout DUR  --os OS  --arch ARCH  --min-memory-mib N
   axs mcp                         MCP server on stdio
   axs skill                       print instructions to give an agent
       --install (for the agents on this machine, where they find it)  --force (replace an edited one)
@@ -102,7 +104,8 @@ Machines and access
 
 On the machine you connect to
   axs service install [--listen ADDR] [--tailnet]    axs service uninstall|status
-  axs serve [--listen :7422 | --listen tailscale] [--audit-metadata]
+  axs serve [--listen :7422 | --listen tailscale]
+      serve and service install: --max-jobs N (1-256)  --audit-metadata
   axs authorize                   list who may connect
   axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
   axs authorize KEY [--name N]    let in one key; axs address prints what that client needs
@@ -452,6 +455,8 @@ func main() {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	offering = slices.Contains([]string{"shell", "run", "ask", "cp", "forward"}, cmd) || !slices.Contains(commands, cmd)
 	switch cmd {
+	case "capacity":
+		cmdCapacity(ctx, fs, in)
 	case "exec", "run":
 		cmdRun(ctx, cmd, fs, in)
 	case "shell":

@@ -339,6 +339,14 @@ To copy a folder, a client lists the target, skips every file whose size and tim
 
 A host may also return `features` and `limits` in `info`. The feature names `exec.stdin_tag` and `fs.read.snapshot` advertise support for those optional parameters. They grant no permissions. The limits are `max_running` (jobs per host), `job_retention_ms` (minimum after completion), `snapshot_bytes` (maximum for one file) and `snapshot_ttl_ms` (maximum age). Earlier hosts omit these fields.
 
+### Capacity for new jobs
+
+`capacity` takes an empty object and returns one observation. Only an unrestricted key may request it. It neither reserves a slot nor starts a job. Older hosts return `unknown_op`. A host supporting this operation includes `capacity` in `info.features`.
+
+The required fields are `os` and `arch` as in `info`, `cpus` (logical CPUs available to the server), `running_jobs` (including launches in progress) and `max_jobs` (the current limit for this server). Optional fields are `load_1m` (one-minute load average), `memory_available_mib` (estimated headroom, possibly constrained by a cgroup) and `memory_pressure` (`normal`, `warning` or `critical`). A missing measurement is unknown. A host may be busy by the time a request arrives.
+
+The reference server accepts a lower job limit from 1 through 256, with 256 as the default. At the limit, an unseen launch returns `too_many_jobs` with `executed=no` and `retry=same_id`. A repeat of a retained launch still returns its original job. Reading, stopping and attaching to existing jobs need no free slots.
+
 ## 11. Access
 
 The server lists trusted keys, each with a permission set:

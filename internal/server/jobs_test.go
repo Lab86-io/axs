@@ -206,7 +206,7 @@ func TestLimitHoldsForLaunchesAtOnce(t *testing.T) {
 	s, p := jobServer(t)
 	a := limited("a")
 	const free = 3
-	s.jobs.running.Store(maxRunning - free) // as if that many others ran
+	s.MaxJobs = free
 	var mu sync.Mutex
 	var started []*job
 	var refused string
@@ -243,8 +243,8 @@ func TestLimitHoldsForLaunchesAtOnce(t *testing.T) {
 	if _, _, e := s.startJob(a, refused, nil, p); e != nil {
 		t.Errorf("after a job ended: %v", e)
 	}
-	if got := s.jobs.running.Load(); got != maxRunning {
-		t.Errorf("counter says %d, want %d", got, maxRunning)
+	if got := s.jobs.running.Load(); got != free {
+		t.Errorf("counter says %d, want %d", got, free)
 	}
 }
 

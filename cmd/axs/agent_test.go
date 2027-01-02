@@ -42,7 +42,7 @@ func agentReply(t *testing.T, b *mcpBridge, tool string, args obj, wantError str
 			t.Fatalf("wanted %s, got %s", wantError, line)
 		}
 	}
-	if (tool == "axs_exec" || result["outcome"] != nil || wantError != "") && !reflect.DeepEqual(result, reply.Result.StructuredContent) {
+	if (tool == "axs_exec" || tool == "axs_capacity" || result["outcome"] != nil || wantError != "") && !reflect.DeepEqual(result, reply.Result.StructuredContent) {
 		t.Fatalf("text and structured result disagree: %s", line)
 	}
 	return result
@@ -123,7 +123,7 @@ func TestAgentSnapshot(t *testing.T) {
 	m := b.bridge()
 	info := agentReply(t, m, "axs_info", obj{"host": host}, "")
 	limits, ok := info["limits"].(obj)
-	if !ok || limits["snapshot_bytes"] != float64(32<<20) || !reflect.DeepEqual(info["features"], []any{"exec.stdin_tag", "fs.read.snapshot"}) {
+	if !ok || limits["snapshot_bytes"] != float64(32<<20) || !reflect.DeepEqual(info["features"], []any{"exec.stdin_tag", "fs.read.snapshot", "capacity"}) {
 		t.Fatal(info)
 	}
 	path := filepath.Join(t.TempDir(), "data")
