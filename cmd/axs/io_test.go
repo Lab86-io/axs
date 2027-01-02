@@ -220,6 +220,26 @@ func TestHeadAndTailCountLines(t *testing.T) {
 			t.Errorf("%s: %+v, left out %v", x.arg, r.Stdout, omitted)
 		}
 	}
+	// Unlike "| tail", showing less hides no failure.
+	for _, x := range []struct{ flag, want string }{{"--tail", "9\n"}, {"--head", "1\n"}} {
+		for to, hosts := range map[string]string{"one": host, "two": host + "," + host} {
+			out, _, code := b.axs("", "exec", hosts, x.flag, "1", "seq 1 9; seq 1 9 >&2; exit 7")
+			if code != 7 {
+				t.Errorf("%s, %s: axs ended with %d", x.flag, to, code)
+			}
+			for l := range strings.Lines(out) {
+				r := result(t, l)
+				if to == "two" {
+					var one struct{ Result wire.JobResult }
+					json.Unmarshal([]byte(l), &one)
+					r = one.Result
+				}
+				if r.ExitCode == nil || *r.ExitCode != 7 || r.Stdout.Data+r.Stdout.Tail != x.want || r.Stderr.Data+r.Stderr.Tail != x.want || r.Stderr.Omitted == nil {
+					t.Errorf("%s, %s: %s", x.flag, to, l)
+				}
+			}
+		}
+	}
 	job := result(t, b.must("exec", host, "seq 1 5")).Job
 	if r := result(t, b.must("wait", host, job, "--tail", "1")); r.Stdout.Tail != "5\n" {
 		t.Errorf("wait: %+v", r.Stdout)

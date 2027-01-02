@@ -45,8 +45,10 @@ To make an important command safe to repeat, choose the id yourself:
 ## Files
 
     axs read HOST /etc/hosts
-    axs edit HOST ~/app/config.toml --old 'port = 80' --new 'port = 8080'
-    axs write HOST ~/notes.txt --if-match SHA256 < local.txt
+    axs edit HOST '~/app/config.toml' --old 'port = 80' --new 'port = 8080'
+    axs write HOST '~/notes.txt' --if-match SHA256 < local.txt
+
+Quote a path that starts with `~`, as above. Otherwise your own shell fills in the home folder of this machine, not of HOST. The same goes for `--cwd`.
 
 `edit` fails if the old text is missing or appears twice. `--if-match` refuses to overwrite a file that changed since you read it. Prefer these to `sed` and heredocs.
 
