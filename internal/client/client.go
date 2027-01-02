@@ -271,7 +271,7 @@ func (a *tries) settle(err error, op, job string) error {
 	switch we.Code { // the host remembers these for a request id
 	case "spawn_failed", "unsafe_argument", "precondition_failed", "no_match", "ambiguous", "not_running":
 		return err
-	case "not_found": // no such program
+	case "not_found", "id_conflict": // no such program; and had an earlier attempt run, its id would fit
 		if op == "exec" {
 			return err
 		}

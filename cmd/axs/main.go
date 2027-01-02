@@ -216,19 +216,30 @@ func hostNames() []string {
 }
 
 func saveHost(name string, h hostEntry) error {
-	return changeHosts(func(m map[string]hostEntry) { m[name] = h })
+	return changeHosts(func(m map[string]hostEntry) error { m[name] = h; return nil })
 }
 
-var hostsMu sync.Mutex // one command may look up several machines at once
-
-func changeHosts(change func(map[string]hostEntry)) error {
-	hostsMu.Lock()
-	defer hostsMu.Unlock()
+// changeHosts changes the saved machines. Others wait for it: one command may
+// look up several machines at once, and several commands may run side by side.
+func changeHosts(change func(map[string]hostEntry) error) error {
+	if err := os.MkdirAll(home(), 0o700); err != nil {
+		return err
+	}
+	l, err := os.OpenFile(hostsPath()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer l.Close() // which gives up the lock
+	if err := lockFile(l); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		return fmt.Errorf("locking %s: %w", l.Name(), err)
+	}
 	m, err := loadHosts()
 	if err != nil {
 		return err
 	}
-	change(m)
+	if err := change(m); err != nil {
+		return err
+	}
 	return saveFile(hostsPath(), m)
 }
 
@@ -240,12 +251,17 @@ func saveFile(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*") // only this user can read it
+	return replaceFile(path, append(b, '\n'), 0o600)
+}
+
+// replaceFile writes a file as a whole, also if others write it at once.
+func replaceFile(path string, b []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(b, '\n'))
-	if err = errors.Join(err, f.Close()); err == nil {
+	_, err = f.Write(b)
+	if err = errors.Join(err, f.Close(), os.Chmod(f.Name(), mode)); err == nil {
 		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {
@@ -339,13 +355,14 @@ func runsAs(h hostEntry, host, user string) error {
 	if !same {
 		return wire.Refuse("wrong_user", "axs on %s runs as %s, not as %s, so nothing was done; use %s without a user, and sudo there if you need another one", host, is, user, host)
 	}
-	changeHosts(func(m map[string]hostEntry) { // not being able to remember it does no harm
+	changeHosts(func(m map[string]hostEntry) error { // not being able to remember it does no harm
 		for n, x := range m {
 			if x.Addr == h.Addr {
 				x.User = user
 				m[n] = x
 			}
 		}
+		return nil
 	})
 	return nil
 }
@@ -885,27 +902,26 @@ func cmdHost(fs *flag.FlagSet, in []string) {
 			die(err)
 		}
 	case len(a.pos) == 2 && a.pos[0] == "rm":
-		m, err := loadHosts()
+		err := changeHosts(func(m map[string]hostEntry) error {
+			if _, ok := m[a.pos[1]]; !ok {
+				return fmt.Errorf("no saved host %q", a.pos[1])
+			}
+			delete(m, a.pos[1])
+			return nil
+		})
 		if err != nil {
 			die(err)
 		}
-		if _, ok := m[a.pos[1]]; !ok {
-			die(fmt.Errorf("no saved host %q", a.pos[1]))
-		}
-		delete(m, a.pos[1])
-		if err := saveFile(hostsPath(), m); err != nil {
-			die(err)
-		}
 	case len(a.pos) == 2 && (a.pos[0] == "trust" || a.pos[0] == "distrust"):
-		m, err := loadHosts()
-		h, ok := m[a.pos[1]]
-		if err == nil && !ok {
-			err = fmt.Errorf("no saved host %q", a.pos[1])
-		}
-		if err == nil {
+		err := changeHosts(func(m map[string]hostEntry) error {
+			h, ok := m[a.pos[1]]
+			if !ok {
+				return fmt.Errorf("no saved host %q", a.pos[1])
+			}
 			h.Trust = a.pos[0] == "trust"
-			err = saveHost(a.pos[1], h)
-		}
+			m[a.pos[1]] = h
+			return nil
+		})
 		if err != nil {
 			die(err)
 		}

@@ -97,7 +97,7 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	log, release := filepath.Join(t.TempDir(), "log"), filepath.Join(t.TempDir(), "release")
 	runs := func() int { b, _ := os.ReadFile(log); return strings.Count(string(b), "ran") }
 	call := func(id string, more obj) obj {
-		o := obj{"host": host, "argv": []string{"sh", "-c", "echo ran >> " + log + "; until [ -e " + release + " ]; do sleep 0.02; done; echo done"}, "id": id}
+		o := obj{"host": host, "argv": []string{"sh", "-c", `echo ran >> "$1"; until [ -e "$2" ]; do sleep 0.02; done; echo done`, "sh", log, release}, "id": id}
 		for k, v := range more {
 			o[k] = v
 		}

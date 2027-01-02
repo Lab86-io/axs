@@ -18,4 +18,13 @@ var hangups = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 
 func openTTY() (*os.File, error) { return os.OpenFile("/dev/tty", os.O_WRONLY, 0) }
 
+// lockFile waits until no other process has f locked. Closing f unlocks it.
+func lockFile(f *os.File) error {
+	for {
+		if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != unix.EINTR {
+			return err
+		}
+	}
+}
+
 func detached() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setsid: true} }

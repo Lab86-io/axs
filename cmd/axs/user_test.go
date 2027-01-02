@@ -110,3 +110,24 @@ func TestSavingMachinesAtOnce(t *testing.T) {
 		t.Errorf("left behind: %v", left)
 	}
 }
+
+// So do commands that run side by side, as agents start them.
+func TestSavingMachinesFromManyCommands(t *testing.T) {
+	t.Parallel()
+	m := newMachine(t)
+	at := "axs://" + strings.TrimPrefix(strings.TrimSpace(m.must("id")), "ed25519:") + "@127.0.0.1:1"
+	var wg sync.WaitGroup
+	for i := range 24 {
+		wg.Go(func() {
+			if _, errs, code := m.axs("", "host", "add", strings.Repeat("x", i+1), at); code != 0 {
+				t.Error(errs)
+			}
+		})
+	}
+	wg.Wait()
+	b, err := os.ReadFile(filepath.Join(m.home, "hosts.json"))
+	var all map[string]hostEntry
+	if err != nil || json.Unmarshal(b, &all) != nil || len(all) != 24 {
+		t.Fatalf("%d of 24 machines are left, %v", len(all), err)
+	}
+}
