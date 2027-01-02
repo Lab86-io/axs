@@ -161,9 +161,9 @@ Codes:
 | Param | Meaning |
 |---|---|
 | `argv` | Program and arguments. The server must not pass them through a shell |
-| `script` | Instead of `argv`: text for `/bin/sh`, or for PowerShell on Windows |
+| `script` | Instead of `argv`: text for the user's login shell, as with SSH, or for PowerShell on Windows. If that shell cannot run commands, such as `nologin`, the server uses `/bin/sh`. For a certain shell, name it in `argv` |
 | `cwd`, `env` | Working directory (default: home) and extra variables |
-| `stdin` | `true` if stdin frames follow. Otherwise the command reads from `/dev/null` |
+| `stdin` | `true` if stdin frames follow. Otherwise the command reads from `/dev/null`. A client should read the answer while it sends, because a command may end before its input does |
 | `pty` | `{"rows","cols","term","cell_w","cell_h","raw"}` to run in a terminal. Without `argv` or `script`, it runs the login shell |
 | `timeout_ms` | Stop the job after this long |
 | `wait_ms` | Return a `running` result after this long. Counted from the end of stdin |

@@ -8,7 +8,9 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/creack/pty"
@@ -108,6 +110,10 @@ func userShell() string {
 	if sh := os.Getenv("SHELL"); sh != "" {
 		return sh
 	}
+	return accountShell()
+}
+
+var accountShell = sync.OnceValue(func() string {
 	if u, err := user.Current(); err == nil {
 		if runtime.GOOS == "darwin" {
 			out, _ := exec.Command("/usr/bin/dscl", ".", "-read", "/Users/"+u.Username, "UserShell").Output()
@@ -123,11 +129,19 @@ func userShell() string {
 		}
 	}
 	return "/bin/sh"
-}
+})
 
 func shellArgv(sh string) []string { return []string{sh, "-l"} }
 
-func scriptArgv(script string, _ []string) []string { return []string{"/bin/sh", "-c", script} }
+// scriptArgv uses the login shell, as ssh does. Accounts for services often have
+// one that runs nothing.
+func scriptArgv(script string, _ []string) []string {
+	sh := userShell()
+	if _, err := exec.LookPath(sh); err != nil || slices.Contains([]string{"nologin", "false", "true"}, filepath.Base(sh)) {
+		sh = "/bin/sh"
+	}
+	return []string{sh, "-c", script}
+}
 
 func rename(a, b string) error { return os.Rename(a, b) }
 

@@ -38,7 +38,7 @@ var tools = []obj{
 	{"name": "axs_hosts", "description": "List the remote hosts that can be used: saved ones, and the user's own devices on their tailnet that run axs.",
 		"inputSchema": obj{"type": "object", "properties": obj{}}},
 	tool("axs_info", "Describe a host: OS, user, home, shell, and what this key may do there.", nil, obj{}),
-	tool("axs_exec", "Run a command on a host. Give argv (no shell, no quoting) or script (run by /bin/sh, or PowerShell on Windows). "+
+	tool("axs_exec", "Run a command on a host. Give argv (no shell, no quoting) or script (run by the login shell, which axs_info names, or PowerShell on Windows). "+
 		"Returns separate stdout and stderr, exit_code and state. If state is \"running\", the job continues on the host: follow it with axs_job. "+
 		"Long output keeps its head and tail; read the omitted bytes with axs_job action=read. Escape codes and progress redraws are removed.",
 		nil, obj{
@@ -51,8 +51,8 @@ var tools = []obj{
 			"wait_ms":    num("Return after this long even if still running. Default 30000"),
 			"timeout_ms": num("Kill the job after this long. Default: never"),
 			"raw":        flagP("Keep escape codes and progress redraws"),
-			"head":       num("Bytes to keep from the start of each stream. Default 8192"),
-			"tail":       num("Bytes to keep from the end of each stream. Default 8192"),
+			"head":       num("Lines to keep from the start of each stream"),
+			"tail":       num("Lines to keep from the end of each stream. Without head and tail, a long stream keeps its first and last 8192 bytes"),
 		}),
 	tool("axs_job", "Follow up on a job: wait for it, read a byte range of its output, signal it, or list recent jobs.",
 		[]string{"action"}, obj{
@@ -176,7 +176,8 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			a.WaitMs = 10000
 		}
 	}
-	view := wire.View{WaitMs: a.WaitMs, Head: a.Head, Tail: a.Tail, Clean: !a.Raw}
+	show := excerpt{max(a.Head, 0), max(a.Tail, 0)}
+	view := show.view(a.WaitMs, !a.Raw)
 	fp := wire.FSParams{Path: a.Path, Offset: a.Offset, Limit: a.Limit, IfMatch: a.IfMatch, Mkdirs: a.Mkdirs}
 	var fr wire.FSResult
 	switch name {
@@ -188,7 +189,11 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if a.Stdin != nil {
 			in = func() io.Reader { return bytes.NewReader([]byte(*a.Stdin)) }
 		}
-		return c.Exec(ctx, client.NewID(), wire.ExecParams{Argv: a.Argv, Script: a.Script, Cwd: a.Cwd, Env: a.Env, TimeoutMs: a.Timeout, View: view}, in)
+		r, err := c.Exec(ctx, client.NewID(), wire.ExecParams{Argv: a.Argv, Script: a.Script, Cwd: a.Cwd, Env: a.Env, TimeoutMs: a.Timeout, View: view}, in)
+		if err == nil {
+			show.cut(ctx, c, r, !a.Raw)
+		}
+		return r, err
 	case "axs_terminal":
 		p := wire.JobParams{Job: a.Job, SettleMs: 400, View: wire.View{WaitMs: a.WaitMs}}
 		if a.Settle != nil {
@@ -221,7 +226,11 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			return obj{"jobs": l}, err
 		case "wait":
 			p.View = view
-			return &r, c.Call(ctx, "job.wait", p, 0, nil, &r, nil)
+			err := c.Call(ctx, "job.wait", p, 0, nil, &r, nil)
+			if err == nil {
+				show.cut(ctx, c, &r, !a.Raw)
+			}
+			return &r, err
 		case "signal":
 			if p.Signal = a.Signal; p.Signal == "" {
 				p.Signal = "TERM"

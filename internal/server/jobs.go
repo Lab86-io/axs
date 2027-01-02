@@ -20,7 +20,6 @@ const (
 	maxRunning     = 256
 	killGrace      = 2 * time.Second
 	defaultView    = 8 << 10
-	maxView        = 64 << 10 // head+tail per stream; keeps results under MaxFrame
 	tailPoll       = 15 * time.Millisecond
 	watchInterval  = 250 * time.Millisecond
 	ptyDrainWindow = 300 * time.Millisecond
@@ -308,8 +307,8 @@ func (j *job) result(v wire.View) (*wire.JobResult, error) {
 	if head <= 0 && tail <= 0 {
 		head, tail = defaultView, defaultView
 	}
-	head = min(max(head, 0), maxView)
-	tail = min(max(tail, 0), maxView-head)
+	head = min(max(head, 0), wire.MaxView)
+	tail = min(max(tail, 0), wire.MaxView-head)
 	r := j.summary()
 	r.Argv = nil // the caller just sent it
 	var err error
@@ -318,8 +317,8 @@ func (j *job) result(v wire.View) (*wire.JobResult, error) {
 	}
 	r.Stderr, err = j.output("stderr", head, tail)
 	if v.Clean && err == nil {
-		cleanOutput(r.Stdout)
-		cleanOutput(r.Stderr)
+		r.Stdout.Clean()
+		r.Stderr.Clean()
 	}
 	return r, err
 }

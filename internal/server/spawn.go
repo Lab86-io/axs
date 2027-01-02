@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"io"
 	"os"
@@ -251,18 +250,5 @@ func (j *job) pump(spool io.Writer, limit int64) {
 		if err != nil {
 			return
 		}
-	}
-}
-
-func cleanOutput(o *wire.Output) {
-	f := func(s string) string {
-		if o.Encoding == "" {
-			return string(wire.Clean([]byte(s)))
-		}
-		b, _ := base64.StdEncoding.DecodeString(s)
-		return base64.StdEncoding.EncodeToString(wire.Clean(b))
-	}
-	if o != nil {
-		o.Data, o.Tail = f(o.Data), f(o.Tail)
 	}
 }
