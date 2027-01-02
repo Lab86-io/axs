@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -206,6 +207,33 @@ func cut(s *Socket) {
 	for id, e := range s.pairs {
 		delete(s.pairs, id)
 		s.pairs[^id] = e
+	}
+}
+
+// One side may hear of the other seconds late. The way is open to both then.
+func TestMeetLate(t *testing.T) {
+	t.Parallel()
+	var s [2]*Socket
+	var e [2]*end
+	var at [2]netip.AddrPort
+	for i := range s {
+		var err error
+		if s[i], err = newSocket(i == 0); err != nil {
+			t.Fatal(err)
+		}
+		defer s[i].Close()
+		e[i] = s[i].end(1, true)
+		_, port, _ := net.SplitHostPort(s[i].LocalAddr().String())
+		at[i] = netip.MustParseAddrPort("127.0.0.1:" + port)
+	}
+	secret := make([]byte, 32)
+	s[0].meet(e[0], 7, secret, at[1:])
+	time.Sleep(3500 * time.Millisecond)
+	s[1].meet(e[1], 7, secret, at[:1])
+	t0 := time.Now()
+	waitFor(t, "both sides to go direct", func() bool { return s[0].path(e[0]) == Direct && s[1].path(e[1]) == Direct })
+	if d := time.Since(t0); d > 2*time.Second {
+		t.Errorf("took %v", d)
 	}
 }
 
