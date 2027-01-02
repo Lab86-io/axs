@@ -55,6 +55,7 @@ Agents
       --here (the agent runs on this machine and works on HOST)
   axs mcp                         MCP server on stdio
   axs skill                       print instructions to give an agent
+      --install (for the agents on this machine, where they find it)  --force (replace an edited one)
 
 Commands
   axs run  HOST [-c SCRIPT | -- ARGV...]    stream output, pass the exit code
@@ -113,7 +114,7 @@ From anywhere, without an open port
   axs relay on ADDRESS            let others reach this machine through it; ADDRESS is what serve shows
   axs relay                       is this machine reachable from anywhere?  axs relay off
 
-HOST is a saved name, a device on your tailnet or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
+HOST is a saved name, a device on your tailnet or an axs:// address. USER@HOST works if axs runs there as USER. State lives in ~/.axs (or $AXS_HOME).
 In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
 Exit codes: the command's own; 128+N if signaled; 75 still running; 255 axs error.
 `
@@ -181,6 +182,8 @@ type hostEntry struct {
 	Trust bool `json:"trust,omitempty"` // files and links it shows open without asking
 
 	Relay string `json:"relay,omitempty"` // axs:// address of a relay that it is connected to
+
+	User string `json:"user,omitempty"` // whom axs runs as there, once USER@NAME asked
 }
 
 func (h *hostEntry) UnmarshalJSON(b []byte) error {
@@ -243,19 +246,26 @@ func lookup(name string) (ident.Address, hostEntry, error) {
 		if err != nil {
 			return ident.Address{}, h, err
 		}
+		user, host := splitUser(name)
 		var ok bool
-		if h, ok = m[name]; !ok && strings.Contains(name, "@") {
+		if h, ok = m[name]; ok {
+			user = ""
+		} else if user != "" {
 			var names []string
 			for n, x := range m { // saved as HOST, by axs up USER@HOST
 				if len(x.SSH) > 0 && x.SSH[len(x.SSH)-1] == name {
 					h, ok = x, true
 					names = append(names, n)
+					user = "" // ssh logged in as that one
 				}
 			}
 			if len(names) > 1 { // such as containers that differ only in their port
 				sort.Strings(names)
 				return ident.Address{}, hostEntry{}, wire.Refuse("unknown_host", "%s could be any of these saved machines: %s; use one of those names", name, strings.Join(names, ", "))
 			}
+		}
+		if !ok && user != "" {
+			h, ok = m[host]
 		}
 		if !ok {
 			if h, err = meet(context.Background(), name); err != nil {
@@ -265,12 +275,63 @@ func lookup(name string) (ident.Address, hostEntry, error) {
 				return ident.Address{}, h, err
 			}
 		}
+		if user != "" {
+			if err := runsAs(h, host, user); err != nil {
+				return ident.Address{}, h, err
+			}
+		}
 	}
 	a, err := ident.ParseAddress(h.Addr)
 	if err == nil && a.Addr == "" && len(h.Via) == 0 && h.relay().Key == "" {
 		err = fmt.Errorf("%s can only be reached through a relay, and there is none", name)
 	}
 	return a, h, err
+}
+
+// splitUser splits USER@HOST. user is empty if the name has none.
+func splitUser(name string) (user, host string) {
+	if i := strings.LastIndexByte(name, '@'); i > 0 {
+		return name[:i], name[i+1:]
+	}
+	return "", name
+}
+
+// runsAs refuses a machine where axs runs as somebody else. The server is one
+// user's, and everything happens as that user, whatever name people ask for.
+func runsAs(h hostEntry, host, user string) error {
+	if h.User == user {
+		return nil // its key is in the home folder of that user, so this stays true
+	}
+	a, err := ident.ParseAddress(h.Addr)
+	if err != nil {
+		return err
+	}
+	c := dialEntry(a, h)
+	defer c.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 25*time.Second) // the way may be through ssh
+	defer stop()
+	var i wire.Info
+	if err := c.Call(ctx, "info", struct{}{}, 0, nil, &i, nil); err != nil {
+		e := *asError(err)
+		e.Executed = wire.ExecNo // it was only asked who it is
+		return &e
+	}
+	is, same := i.User, i.User == user
+	if i.OS == "windows" { // DOMAIN\name, in any case
+		is = is[strings.LastIndexByte(is, '\\')+1:]
+		same = strings.EqualFold(is, user) || strings.EqualFold(i.User, user)
+	}
+	if !same {
+		return wire.Refuse("wrong_user", "axs on %s runs as %s, not as %s, so nothing was done; use %s without a user, and sudo there if you need another one", host, is, user, host)
+	}
+	m, err := loadHosts()
+	for n, x := range m {
+		if err == nil && x.Addr == h.Addr {
+			x.User = user
+			err = saveHost(n, x)
+		}
+	}
+	return nil // not being able to remember it does no harm
 }
 
 // offering is set for commands that a person runs, where a machine without axs
@@ -395,7 +456,7 @@ func main() {
 	case "race":
 		cmdRace(ctx, fs, in)
 	case "skill":
-		fmt.Print(skill)
+		cmdSkill(fs, in)
 	case "address":
 		cmdAddress(fs, in)
 	case "pipe":

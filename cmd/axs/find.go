@@ -382,9 +382,13 @@ func ago(t time.Time) string {
 func meet(ctx context.Context, name string) (hostEntry, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
+	user, host := splitUser(name)
+	if user != "" {
+		user += "@"
+	}
 	none := func(n *tailnet.Net) error {
-		if s := similar(name, n); s != "" {
-			return wire.Refuse("unknown_host", "no machine called %q; did you mean %s?", name, s)
+		if s := similar(host, n); s != "" {
+			return wire.Refuse("unknown_host", "no machine called %q; did you mean %s?", name, user+s)
 		}
 		return wire.Refuse("unknown_host", "no saved machine called %q; axs find lists what is in reach, and axs up %s sets one up over ssh", name, name)
 	}
@@ -393,7 +397,7 @@ func meet(ctx context.Context, name string) (hostEntry, error) {
 	if err != nil {
 		return h, none(nil)
 	}
-	d := n.Named(name)
+	d := n.Named(host)
 	if d == nil {
 		return h, none(n)
 	}
@@ -411,7 +415,7 @@ func meet(ctx context.Context, name string) (hostEntry, error) {
 	link.Who(ask, []netip.AddrPort{netip.AddrPortFrom(d.Addrs[0], wire.DefaultPort)}, nil, func(x link.Here) { there = x })
 	stop()
 	if there.Key == "" {
-		return h, wire.Refuse("no_server", "%s is on your tailnet, but no axs server answers there; if ssh works, set it up with: axs up %s", d.Name, d.Name)
+		return h, wire.Refuse("no_server", "%s is on your tailnet, but no axs server answers there; if ssh works, set it up with: axs up %s%s", d.Name, user, d.Name)
 	}
 	addr := ident.Address{Key: there.Key, Addr: there.At.String()}
 	if _, err := ident.Parse(addr.Key); err != nil {
@@ -423,7 +427,7 @@ func meet(ctx context.Context, name string) (hostEntry, error) {
 	err = c.Call(ctx, "info", struct{}{}, 0, nil, nil, nil) // joins if it has to
 	var we *wire.Error
 	if errors.As(err, &we) && we.Code == "unauthorized" {
-		return h, wire.Refuse("unauthorized", "%s runs axs but does not let this machine in; on %s run: axs authorize tailnet (or from here, if ssh works: axs up %s)", d.Name, d.Name, d.Name)
+		return h, wire.Refuse("unauthorized", "%s runs axs but does not let this machine in; on %s run: axs authorize tailnet (or from here, if ssh works: axs up %s%s)", d.Name, d.Name, user, d.Name)
 	}
 	if err != nil {
 		return h, err

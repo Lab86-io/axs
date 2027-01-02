@@ -216,6 +216,7 @@ func cmdUp(ctx context.Context, fs *flag.FlagSet, in []string) {
 		return
 	}
 	say("\n  axs %s              open a terminal\n  axs %s uptime       run a command\n  axs race %s         compare with ssh", *name, *name, *name)
+	offerGuide()
 }
 
 var sshName = regexp.MustCompile(`^([A-Za-z0-9_][\w.+-]*@)?[A-Za-z0-9_\[:][\w.:%\]-]*$`)

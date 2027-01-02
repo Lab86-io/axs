@@ -201,10 +201,12 @@ Plain ssh then runs through an axs tunnel, so its session lasts through an outag
 
 ```sh
 claude mcp add axs -- axs mcp     # any agent that speaks MCP
-axs skill                         # or instructions for one that runs commands
+axs skill --install               # or a guide for those that run commands
 ```
 
-Errors say whether the command ran and whether to try again. A command sent twice with the same `--id` (16 to 64 letters, digits, `-` or `_`) runs once. To lend an agent less than you have:
+`--install` puts the guide where the agents on this machine look for skills: Claude Code, Codex, Gemini CLI, OpenCode and Cursor. `axs up` offers to do the same. `axs skill` alone prints it, for any other agent.
+
+Errors say whether the command ran and whether to try again. A command sent twice with the same `--id` (16 to 64 letters, digits, `-` or `_`) runs once. The MCP tool `axs_exec` takes an `id` for the same purpose. To lend an agent less than you have:
 
 ```sh
 axs grant robot ed25519:… --ttl 1h --exec 'git status' --path /srv/app

@@ -1,6 +1,215 @@
 package main
 
-import _ "embed"
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	xterm "golang.org/x/term"
+)
 
 //go:embed skill.md
 var skill string
+
+// reader is a coding agent that looks for skills in folders. Each of them reads
+// the one it has, and several share one.
+type reader struct {
+	name, has string   // has is a folder that shows that it is used here
+	reads     []string // the first is the one to use if none of them has the guide
+}
+
+func readers() []reader {
+	dir, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	in := func(p ...string) string { return filepath.Join(append([]string{dir}, p...)...) }
+	claude := in(".claude")
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		claude = d
+	}
+	shared, claudes := in(".agents", "skills"), filepath.Join(claude, "skills")
+	return []reader{
+		{"Claude Code", claude, []string{claudes}},
+		{"Codex", in(".codex"), []string{shared}},
+		{"Gemini CLI", in(".gemini"), []string{shared}},
+		{"OpenCode", in(".config", "opencode"), []string{shared, in(".claude", "skills")}},
+		{"Cursor", in(".cursor"), []string{in(".cursor", "skills"), in(".claude", "skills")}},
+	}
+}
+
+// guide is one file to write, and who reads it.
+type guide struct {
+	path  string
+	names []string
+}
+
+// guides returns the fewest files that reach every agent on this machine.
+func guides() (out []guide) {
+	for _, r := range readers() {
+		if st, err := os.Stat(r.has); err != nil || !st.IsDir() {
+			continue
+		}
+		// Those that share a folder come after the one it belongs to.
+		at := slices.IndexFunc(out, func(g guide) bool { return slices.Contains(r.reads, filepath.Dir(filepath.Dir(g.path))) })
+		if at < 0 {
+			out = append(out, guide{path: filepath.Join(r.reads[0], "axs", "SKILL.md")})
+			at = len(out) - 1
+		}
+		out[at].names = append(out[at].names, r.name)
+	}
+	return out
+}
+
+// taught is what axs remembers about the guide on this machine.
+type taught struct {
+	Wrote    map[string]string `json:"wrote,omitempty"` // file to SHA-256, to tell our text from someone's own
+	Declined bool              `json:"declined,omitempty"`
+}
+
+func taughtPath() string { return filepath.Join(home(), "skill.json") }
+
+func loadTaught() (t taught) {
+	if b, err := os.ReadFile(taughtPath()); err == nil {
+		json.Unmarshal(b, &t)
+	}
+	if t.Wrote == nil {
+		t.Wrote = map[string]string{}
+	}
+	return t
+}
+
+const (
+	absent = iota
+	current
+	outdated
+	edited // by someone else, so it is not ours to replace
+)
+
+func (t taught) state(path string) int {
+	b, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return absent
+	case err == nil && string(b) == skill:
+		return current
+	case err == nil && t.Wrote[path] == sum(b):
+		return outdated
+	}
+	return edited
+}
+
+func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+
+// write puts the guide in its places. It leaves edited ones alone without force.
+func (t taught) write(gs []guide, force bool) error {
+	var failed error
+	for _, g := range gs {
+		switch t.state(g.path) {
+		case current:
+			fmt.Fprintf(os.Stderr, "%s already has it: %s\n", inWords(g.names), g.path)
+		case edited:
+			if !force {
+				failed = errors.Join(failed, fmt.Errorf("%s is not as axs wrote it; to replace it, add --force", g.path))
+				continue
+			}
+			fallthrough
+		default:
+			if err := writeGuide(g.path); err != nil {
+				failed = errors.Join(failed, err)
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "%s can use axs from its next start: %s\n", inWords(g.names), g.path)
+		}
+		t.Wrote[g.path] = sum([]byte(skill))
+	}
+	return errors.Join(failed, saveFile(taughtPath(), t))
+}
+
+func writeGuide(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(skill), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func cmdSkill(fs *flag.FlagSet, in []string) {
+	install := fs.Bool("install", false, "")
+	force := fs.Bool("force", false, "")
+	a := parse(fs, in)
+	if len(a.pos)+len(a.rest) > 0 || *force && !*install {
+		die(errors.New("usage: axs skill [--install [--force]]"))
+	}
+	if !*install {
+		fmt.Print(skill)
+		return
+	}
+	gs := guides()
+	if len(gs) == 0 {
+		die(errors.New("found no coding agent that axs knows on this machine; axs skill prints the guide, for you to put where yours reads it"))
+	}
+	t := loadTaught()
+	t.Declined = false
+	if err := t.write(gs, *force); err != nil {
+		die(err)
+	}
+}
+
+// offerGuide comes at the end of axs up: who sets machines up often has an agent
+// that should know how to use them. It asks once, and only a person.
+func offerGuide() {
+	t := loadTaught()
+	var missing, old []guide
+	var names []string
+	for _, g := range guides() {
+		switch t.state(g.path) {
+		case absent:
+			missing, names = append(missing, g), append(names, g.names...)
+		case outdated:
+			old = append(old, g)
+		}
+	}
+	if len(old) > 0 { // they agreed to this one before
+		if err := t.write(old, false); err != nil {
+			fmt.Fprintln(os.Stderr, "axs:", err)
+		}
+	}
+	if len(missing) == 0 || t.Declined {
+		return
+	}
+	const later = "axs skill --install"
+	if !xterm.IsTerminal(int(os.Stdin.Fd())) || !xterm.IsTerminal(int(os.Stderr.Fd())) {
+		fmt.Fprintf(os.Stderr, "\nTo show %s on this machine how to use axs: %s\n", inWords(names), later)
+		return
+	}
+	fmt.Fprintln(os.Stderr)
+	if !agreed(fmt.Sprintf("Show %s on this machine how to use axs? This adds a short guide to their skills.", inWords(names))) {
+		t.Declined = true
+		saveFile(taughtPath(), t)
+		fmt.Fprintf(os.Stderr, "You can do it later with: %s\n", later)
+		return
+	}
+	if err := t.write(missing, false); err != nil {
+		fmt.Fprintln(os.Stderr, "axs:", err)
+	}
+}
+
+// inWords joins names as in a sentence.
+func inWords(names []string) string {
+	if n := len(names); n > 1 {
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	}
+	return strings.Join(names, "")
+}
