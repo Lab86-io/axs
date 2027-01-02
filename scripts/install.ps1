@@ -23,8 +23,8 @@
   try {
     Invoke-WebRequest -UseBasicParsing "$url/SHA256SUMS" -OutFile "$tmp/sums"
     Invoke-WebRequest -UseBasicParsing "$url/$name" -OutFile "$tmp/access.exe"
-    $want = @(Get-Content "$tmp/sums" | ForEach-Object { , ($_ -split '\s+\*?') } | Where-Object { $_[1] -eq $name } | ForEach-Object { $_[0] })
-    $have = (Get-FileHash -Algorithm SHA256 "$tmp/access.exe").Hash
+    $want = @(Get-Content -LiteralPath "$tmp/sums" | ForEach-Object { , ($_ -split '\s+\*?') } | Where-Object { $_[1] -eq $name } | ForEach-Object { $_[0] })
+    $have = (Get-FileHash -Algorithm SHA256 -LiteralPath "$tmp/access.exe").Hash
     if ($want.Count -ne 1 -or $want[0] -ne $have) { throw 'access was not installed: the download does not match its checksum' }
     $version = & "$tmp/access.exe" version
     if ($LASTEXITCODE -ne 0 -or $version -notlike 'access/*') { throw 'Could not verify the downloaded program' }

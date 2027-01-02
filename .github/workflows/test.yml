@@ -40,6 +40,9 @@ jobs:
         if: runner.os != 'Windows'
       - run: go test -count=1 ./...
         if: runner.os == 'Windows'
+      - run: ./packaging/test-windows.ps1
+        shell: pwsh
+        if: runner.os == 'Windows'
       - run: python3 conformance/decode.py || python conformance/decode.py
       - run: test -z "$(gofmt -l .)" && scripts/vendor-quic.sh --check
         if: runner.os == 'Linux'
