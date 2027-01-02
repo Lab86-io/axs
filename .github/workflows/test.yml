@@ -1,3 +1,6 @@
+# The branches of this repository run at Blacksmith, which is faster and has Macs
+# at once. Forks use the machines that GitHub gives to everyone. So does Windows
+# on ARM, which Blacksmith does not have.
 name: test
 on:
   push:
@@ -5,13 +8,22 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { os: ubuntu-latest, fast: blacksmith-4vcpu-ubuntu-2404 }
+          - { os: ubuntu-24.04-arm, fast: blacksmith-4vcpu-ubuntu-2404-arm }
+          - { os: macos-latest, fast: blacksmith-6vcpu-macos-latest }
+          - { os: windows-latest, fast: blacksmith-4vcpu-windows-2025 }
+          - { os: windows-11-arm }
+    name: test (${{ matrix.os }})
+    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
@@ -24,9 +36,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race -count=1 ./...
         if: runner.os != 'Windows'
-      - run: go test ./...
+      - run: go test -count=1 ./...
         if: runner.os == 'Windows'
       - run: python3 conformance/decode.py || python conformance/decode.py
       - run: test -z "$(gofmt -l .)" && scripts/vendor-quic.sh --check
@@ -36,8 +48,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { os: ubuntu-latest, fast: blacksmith-4vcpu-ubuntu-2404 }
+          - { os: macos-latest, fast: blacksmith-6vcpu-macos-latest }
+          - { os: windows-latest, fast: blacksmith-4vcpu-windows-2025 }
+    name: rust (${{ matrix.os }})
+    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && matrix.fast || matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
@@ -59,7 +75,7 @@ jobs:
         if: runner.os == 'Linux'
 
   nix:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +84,7 @@ jobs:
       - run: docker run --rm -v "$PWD":/src nixos/nix nix --extra-experimental-features "nix-command flakes" run path:/src -- version
 
   packages:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'Lab86-io/axs' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
