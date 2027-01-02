@@ -912,3 +912,23 @@ async fn files_shared_with_axs() -> Res {
     assert!(c.info().await?.version.starts_with("axs/"));
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn read_only_recovery() -> Res {
+    let host = host!();
+    let owner = host.client(Transport::Quic);
+    let id = Identity::generate()?;
+    let key = id.public_key();
+    host.axs(&["authorize", &key.to_string(), "--op", "job.observe"]);
+    let reader = Client::new(id, host.address.clone(), Options { transport: Transport::Tcp, ..impatient() });
+    assert!(reader.info().await?.features.iter().any(|f| f == "job.observe"));
+    let job = owner.exec(&Command::script("echo hello")).await?.job;
+    assert_eq!(reader.observe_job(&job).await.unwrap_err().code, "no_such_job");
+    let grant = owner.share_job(&job, key, Duration::from_secs(60)).await?;
+    assert_eq!(grant.job, job);
+    assert_eq!(reader.observe_job(&job).await?.exit_code, Some(0));
+    assert_eq!(reader.signal(&job, "TERM").await.unwrap_err().code, "forbidden");
+    owner.unshare_job(&job, key).await?;
+    assert_eq!(reader.observe_job(&job).await.unwrap_err().code, "no_such_job");
+    Ok(())
+}

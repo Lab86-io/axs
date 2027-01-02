@@ -544,6 +544,26 @@ func (s *Server) dispatch(st link.Stream, c *conn, a *authz, req *wire.Request) 
 			return nil
 		}
 
+	case req.Op == "job.observe":
+		if e := a.allowsOp("job.observe"); e != nil {
+			return e
+		}
+		var p wire.ObserveParams
+		if e := params(&p); e != nil {
+			return e
+		}
+		return s.observe(r, a, p.Job)
+
+	case req.Op == "job.share" || req.Op == "job.unshare":
+		if e := a.allowsOp("exec"); e != nil {
+			return e
+		}
+		var p wire.ShareParams
+		if e := params(&p); e != nil {
+			return e
+		}
+		return s.share(r, a, req, p)
+
 	case strings.HasPrefix(req.Op, "job."):
 		if e := a.allowsOp("exec"); e != nil {
 			return e
@@ -961,7 +981,7 @@ func (s *Server) info(a *authz) *wire.Info {
 	return &wire.Info{Version: wire.Software, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		User: name, Home: s.home, Shell: userShell(), Time: time.Now().UnixMilli(),
 		Principal: a.peer, Caps: a.caps, Reach: s.reach(),
-		Features: []string{"exec.stdin_tag", "fs.read.snapshot", "capacity"},
+		Features: []string{"exec.stdin_tag", "fs.read.snapshot", "capacity", "job.observe"},
 		Limits: &wire.Limits{MaxRunning: s.jobLimit(), JobRetentionMs: jobRetention.Milliseconds(),
 			SnapshotBytes: hashLimit, SnapshotTTLMS: snapshotLife.Milliseconds()}}
 }
@@ -992,16 +1012,26 @@ func (s *Server) record(peer string, a *authz, req *wire.Request, e *wire.Error)
 			line["via"] = a.via
 		}
 		var p struct {
-			Argv []string `json:"argv"`
-			Path string   `json:"path"`
-			Job  string   `json:"job"`
-			Addr string   `json:"addr"`
+			Argv   []string `json:"argv"`
+			Path   string   `json:"path"`
+			Job    string   `json:"job"`
+			Reader string   `json:"reader"`
+			TTLms  int64    `json:"ttl_ms"`
+			Addr   string   `json:"addr"`
 
 			Script  string          `json:"script"`
 			StartID string          `json:"start_id"`
 			Start   json.RawMessage `json:"start"`
 		}
 		if json.Unmarshal(req.Params, &p) == nil {
+			if req.Op == "job.share" || req.Op == "job.unshare" {
+				if key, err := ident.Parse(p.Reader); err == nil {
+					line["reader"] = ident.Format(key)
+				}
+				if p.TTLms != 0 {
+					line["ttl_ms"] = p.TTLms
+				}
+			}
 			id := req.ID
 			if len(p.Start) > 0 {
 				id = p.StartID

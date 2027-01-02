@@ -206,7 +206,16 @@ A `pty` job has a screen on the host (section 8) unless `raw` is set.
 - `job.input` (`job`, `input`, `keys`, `settle_ms`) types text, presses named keys such as `enter` or `ctrl-c`, and returns the screen that results.
 - `job.image` (`job`, `image`) returns an image on the screen as PNG.
 
-A key sees only the jobs it started, unless its permissions are unrestricted. To type into a job, a key must also be allowed to start that job's `argv` now.
+Except for observation below, a key sees only the jobs it started, unless its permissions are unrestricted. To type into a job, a key must also be allowed to start that job's `argv` now.
+
+### 7.4 Read-only recovery from another machine
+
+Hosts advertise `job.observe` in `info.features`. The worker keeps the process. A second client can check its status and bounded stdout and stderr without the first client being online.
+
+- `job.share` takes `job`, `reader` (the other client’s canonical Ed25519 public key) and `ttl_ms` (1,000 through 86,400,000). Only the owner with `exec` or an unrestricted administrator can grant access. Each job has one observer. A new share replaces it. The response contains `job` and `expires_at` (Unix milliseconds on the host).
+- `job.unshare` takes `job` and `reader` with the same ownership check. It revokes only the matching key and returns `job` and zero `expires_at`. Retrying either mutation with the same request ID returns the original result without changing the grant again.
+- `job.observe` takes only `job` and returns an immediate, cleaned job result with bounded output and no argv or terminal title. Each request requires both host authorization for the `job.observe` capability and a live share to that authenticated key. A missing, revoked, expired or unshared job returns `no_such_job`. No key, token or command is needed in the handoff, only a host reference and job ID.
+- An observer gains no list, arbitrary output ranges, control, file or execution permissions. Existing permissions remain in effect. Shares end when revoked, expired, superseded, the job is forgotten or the service restarts. Removing host authorization independently blocks requests. A share never restarts a process or restores a worker that has failed.
 
 ## 8. Live screens
 
@@ -356,7 +365,7 @@ The server lists trusted keys, each with a permission set:
  "paths":["/srv/app"], "net":["localhost:3000","db.internal:*"]}
 ```
 
-- `ops`: `*`, `exec`, `fs.read`, `fs.write`, `net`. An empty list permits nothing.
+- `ops`: `*`, `exec`, `job.observe`, `fs.read`, `fs.write`, `net`. An empty list permits nothing.
 - `exec`: allowed argument prefixes. A final `$` requires an exact match. A key with exec rules must not set `env`.
 - `paths`: roots for file operations and `cwd`. The server must enforce them when opening the file, including through symlinks.
 - `net`: addresses that tunnels may reach, compared as written. `*` matches any host or port. A key with `net` rules must not listen, and `tcp.ports` shows it only the ports it can reach.

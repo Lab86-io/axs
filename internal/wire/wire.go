@@ -207,6 +207,22 @@ type View struct {
 	Clean  bool  `json:"clean,omitempty"` // drop escape codes and overwritten progress lines
 }
 
+// ShareParams selects the authenticated reader of one job's snapshots.
+type ShareParams struct {
+	Job    string `json:"job"`
+	Reader string `json:"reader"`
+	TTLms  int64  `json:"ttl_ms,omitempty"`
+}
+
+type ShareResult struct {
+	Job       string `json:"job"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+type ObserveParams struct {
+	Job string `json:"job"`
+}
+
 type JobParams struct {
 	Job       string `json:"job"`
 	Signal    string `json:"signal,omitempty"`
@@ -576,7 +592,7 @@ type Info struct {
 
 // Caps is a permission set. The zero value permits nothing.
 type Caps struct {
-	Ops   []string   `json:"ops"`             // "*", "exec", "fs.read", "fs.write", "net"
+	Ops   []string   `json:"ops"`             // "*", "exec", "job.observe", "fs.read", "fs.write", "net"
 	Exec  [][]string `json:"exec,omitempty"`  // argv prefixes; a final "$" means exact
 	Paths []string   `json:"paths,omitempty"` // absolute roots for fs.* and cwd
 	Net   []string   `json:"net,omitempty"`   // host:port tunnels may reach; "*" matches either part

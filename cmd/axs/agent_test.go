@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Lab86-io/axs/internal/wire"
@@ -143,4 +144,45 @@ func TestAgentSnapshot(t *testing.T) {
 	args["snapshot"] = "expired"
 	agentReply(t, m, "axs_read", args, "snapshot_unavailable")
 	agentReply(t, m, "axs_write", args, "bad_request")
+}
+
+func TestAgentHandoff(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	t.Parallel()
+	worker, owner, reader := newMachine(t), newMachine(t), newMachine(t)
+	at := worker.serve()
+	host := worker.letIn(owner, at, "worker")
+	pub := strings.TrimSpace(reader.must("id"))
+	worker.must("authorize", pub, "--op", "job.observe")
+	key, _, _ := strings.Cut(worker.must("address"), "@")
+	reader.must("host", "add", host, key+"@"+at)
+	marker := filepath.Join(t.TempDir(), "count")
+	b, r := owner.bridge(), reader.bridge()
+	start := agentReply(t, b, "axs_exec", obj{"host": host, "argv": []string{"sh", "-c", `printf x >> "$1"; echo success`, "sh", marker}}, "")
+	job := start["job"].(string)
+	watch := obj{"host": host, "action": "observe", "job": job}
+	agentReply(t, r, "axs_job", watch, "no_such_job")
+	share := obj{"host": host, "action": "share", "reader": pub, "job": job, "ttl_ms": 60000}
+	result := agentReply(t, b, "axs_job", share, "")
+	if len(result) != 3 || result["host"] != host || result["job"] != job || result["expires_at"] == nil {
+		t.Fatal(result)
+	}
+	if out := reader.must("observe", host, job); !strings.Contains(out, "success") {
+		t.Fatal(out)
+	}
+	owner.must("unshare", host, job, pub)
+	agentReply(t, r, "axs_job", watch, "no_such_job")
+	if out := owner.must("share", host, job, pub, "--ttl", "1h"); !strings.Contains(out, job) {
+		t.Fatal(out)
+	}
+	if got := agentReply(t, r, "axs_job", watch, ""); got["outcome"] != "succeeded" {
+		t.Fatal(got)
+	}
+	agentReply(t, b, "axs_job", obj{"host": host, "action": "unshare", "reader": pub, "job": job}, "")
+	agentReply(t, r, "axs_job", watch, "no_such_job")
+	if count, err := os.ReadFile(marker); err != nil || string(count) != "x" {
+		t.Fatalf("runs %q %v", count, err)
+	}
 }

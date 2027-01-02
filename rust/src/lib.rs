@@ -55,7 +55,7 @@ mod who;
 mod wire;
 
 pub use client::{Client, Options, Transport};
-pub use command::{Caps, Chunk, Command, Info, JobResult, JobState, Output, Run, Stdin, Stream};
+pub use command::{Caps, Chunk, Command, Info, JobResult, JobShare, JobState, Output, Run, Stdin, Stream};
 pub use error::{Error, Executed, Retry};
 pub use files::{EditOptions, Entry, FileInfo, FileKind, IfMatch, Listing, WriteOptions};
 pub use ident::{Address, Home, Identity, PublicKey, SavedHost};

@@ -335,6 +335,20 @@ pub struct Info {
     /// The permissions of this key. Every entry must allow an action.
     #[serde(default)]
     pub caps: Vec<Caps>,
+    /// Optional operations supported by this host, including `job.observe`.
+    #[serde(default)]
+    pub features: Vec<String>,
+}
+
+/// An acknowledgment from a job owner’s share or unshare request.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct JobShare {
+    /// Pair with a host name to identify the job on another client.
+    pub job: String,
+    /// Host clock deadline, or the Unix epoch for an unshare response.
+    #[serde(deserialize_with = "time")]
+    pub expires_at: SystemTime,
 }
 
 /// A set of permissions, as in section 11 of the protocol.
@@ -475,6 +489,26 @@ impl Client {
     /// Waits until a job ends, or for the given time, and returns its result.
     pub async fn wait_job(&self, job: &str, at_most: Option<Duration>) -> Result<JobResult, Error> {
         self.ask("job.wait", None, &JobParams { wait_ms: at_most.and_then(ms), ..JobParams::of(job) }, None).await
+    }
+
+    /// Allow one authorized public key to observe a job. Replaces its previous observer.
+    pub async fn share_job(&self, job: &str, reader: crate::PublicKey, ttl: Duration) -> Result<JobShare, Error> {
+        if !(Duration::from_secs(1)..=Duration::from_secs(86400)).contains(&ttl) {
+            return Err(Error::refuse("bad_request", "share duration must be between one second and one day"));
+        }
+        let params = serde_json::json!({"job": job, "reader": reader.to_string(), "ttl_ms": ttl.as_millis() as u64});
+        self.ask("job.share", None, &params, None).await
+    }
+
+    /// Revoke this observer without disturbing a replacement or stopping the job.
+    pub async fn unshare_job(&self, job: &str, reader: crate::PublicKey) -> Result<JobShare, Error> {
+        let params = serde_json::json!({"job": job, "reader": reader.to_string()});
+        self.ask("job.unshare", None, &params, None).await
+    }
+
+    /// Get a shared job’s current state and bounded output without acquiring control.
+    pub async fn observe_job(&self, job: &str) -> Result<JobResult, Error> {
+        self.ask("job.observe", None, &JobParams::of(job), None).await
     }
 
     /// Sends a signal to a job, such as `INT`, `TERM` or `KILL`.

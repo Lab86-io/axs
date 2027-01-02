@@ -71,6 +71,9 @@ Commands
       --clean (drop escape codes and progress redraws)  --pty (exec: with a screen)
   axs jobs HOST                   axs wait HOST JOB [--wait DUR] [--head LINES] [--tail LINES]
   axs jobs HOST --id REQUEST_ID   look up an exec result without running anything
+  axs share HOST JOB READER_KEY --ttl DUR   allow one observer for 1s to 24h
+  axs observe HOST JOB            get a shared job's current result without control
+  axs unshare HOST JOB READER_KEY           end this observer's access
   axs kill HOST JOB [--signal TERM]
   axs output HOST JOB [--stream stderr] [--offset N] [--limit N]
   axs screen HOST JOB [--settle 300ms]      print a terminal's screen as text
@@ -514,6 +517,8 @@ func main() {
 		cmdAddress(fs, in)
 	case "pipe":
 		cmdPipe(fs, in)
+	case "share", "unshare", "observe":
+		cmdRecovery(ctx, cmd, fs, in)
 	case "jobs", "wait", "kill", "output":
 		cmdJobs(ctx, cmd, fs, in)
 	case "read", "write", "edit", "ls", "stat":
@@ -792,6 +797,36 @@ func asError(err error) *wire.Error {
 	return we
 }
 
+type handoff struct {
+	Host string `json:"host"`
+	wire.ShareResult
+}
+
+func cmdRecovery(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
+	var ttl time.Duration
+	form := cmd + " HOST JOB READER_KEY"
+	if cmd == "share" {
+		fs.DurationVar(&ttl, "ttl", 0, "time to allow observation")
+		form += " --ttl DUR"
+	}
+	a := parse(fs, in)
+	if cmd == "observe" {
+		a.need(2, "observe HOST JOB")
+		var r wire.JobResult
+		call(ctx, a.pos[0], "job.observe", wire.ObserveParams{Job: a.pos[1]}, &r)
+		printJSON(os.Stdout, r)
+		return
+	}
+	a.need(3, form)
+	if cmd == "share" && (ttl < time.Second || ttl > 24*time.Hour) {
+		die(errors.New("--ttl must be between 1s and 24h"))
+	}
+	p := wire.ShareParams{Job: a.pos[1], Reader: a.pos[2], TTLms: ttl.Milliseconds()}
+	out := handoff{Host: a.pos[0]}
+	call(ctx, out.Host, "job."+cmd, p, &out.ShareResult)
+	printJSON(os.Stdout, out)
+}
+
 func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	var p wire.JobParams
 	var requestID string
@@ -1032,8 +1067,8 @@ func capFlags(fs *flag.FlagSet) func() wire.Caps {
 			}
 		}
 		for _, o := range c.Ops {
-			if o != "*" && o != "exec" && o != "fs.read" && o != "fs.write" && o != "net" {
-				die(fmt.Errorf("unknown op %q; use *, exec, fs.read, fs.write or net", o))
+			if o != "*" && o != "exec" && o != "job.observe" && o != "fs.read" && o != "fs.write" && o != "net" {
+				die(fmt.Errorf("unknown op %q; use *, exec, job.observe, fs.read, fs.write or net", o))
 			}
 		}
 		if len(c.Paths) > 0 && len(c.Exec) == 0 && c.AllowsOp("exec") {

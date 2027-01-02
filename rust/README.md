@@ -40,6 +40,7 @@ There are two longer [examples](https://github.com/Lab86-io/axs/tree/main/rust/e
 |---|---|
 | `exec`, `run`, `run_with_stdin` | One result, or output as it arrives, with input |
 | `attach`, `jobs`, `wait_job`, `read_output`, `signal` | Commands that already run |
+| `share_job`, `observe_job`, `unshare_job` | Read-only recovery on another machine with a separate authorized key |
 | `terminal`, `join_terminal` | The newest screen as cells, history, input, resize |
 | `read_file`, `read_part`, `write_file`, `edit_file`, `stat`, `list_dir` | Files. Writes are atomic and can depend on the old content |
 | `connect_tcp` | A connection from the host to an address, as `AsyncRead + AsyncWrite` |
@@ -54,6 +55,29 @@ only a relay can reach.
 
 It reads the key and the saved hosts of the `axs` program from `~/.axs`, or from
 `$AXS_HOME`. An app can also bring its own `Identity` and `Address`.
+
+## Monitor a job from another machine
+
+Check `client.info().await?.features` for `job.observe`. Authorize the reader on the worker with `axs authorize READER_KEY --op job.observe`. These clients use their own identities. Send the worker name and returned job ID to the backup. A new share replaces the previous reader.
+
+```rust,no_run
+use axs_client::{Client, Error, PublicKey};
+use std::time::Duration;
+
+async fn handoff(owner: &Client, job: &str, key: PublicKey) -> Result<(), Error> {
+    let share = owner.share_job(job, key, Duration::from_secs(1800)).await?;
+    println!("{} until {:?}", share.job, share.expires_at);
+    Ok(())
+}
+
+async fn check(reader: &Client, job: &str) -> Result<(), Error> {
+    let snapshot = reader.observe_job(job).await?;
+    println!("{:?} {:?}", snapshot.state, snapshot.exit_code);
+    Ok(())
+}
+```
+
+Use `owner.unshare_job(job, key).await?` to stop sharing early. The observer gets a bounded snapshot on each call. It cannot control the job through this grant.
 
 ## Errors
 

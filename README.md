@@ -241,6 +241,31 @@ The lookup prints the job, including its current state. Its own exit code tells 
 - Execution, wait and lookup return JSON text and structured content. Read `outcome` for `running`, `succeeded`, `failed` or `unknown`. A program can exit 7 even though MCP delivered its result successfully.
 - Terminal `type` and `screen` take a job ID and reject a retry `id`. Check the screen before retyping after a disconnect.
 
+### Recover on a second machine
+
+If a laptop freezes, a second client can follow an existing job on a healthy worker. Prepare the handoff while you still have access. The host must advertise `job.observe` in `axs info WORKER`. Use a dedicated reader identity if the backup already has broader permissions.
+
+```sh
+# On the backup, get its public key
+axs id
+# On the worker, authorize that key for observation only and get the worker address
+axs authorize READER_KEY --op job.observe
+axs address
+# On the backup, save the worker under the same name
+axs host add WORKER WORKER_ADDRESS
+# On the original client, start once and share the returned job ID
+axs exec WORKER -n --wait 1s -- make test
+axs share WORKER JOB READER_KEY --ttl 30m
+# On the backup, repeat to refresh the snapshot
+axs observe WORKER JOB
+# On the original client, end the share early
+axs unshare WORKER JOB READER_KEY
+```
+
+Pass along just the host and job ID. The receipt also includes the expiry in Unix milliseconds. An observer sees the state, exit status and cleaned start and end of stdout and stderr. These may include secrets. Only share output the recipient may read. Observation grants no typing, control, job listing, file access or permission to delegate. It leaves existing permissions intact. A new share replaces the previous observer. Expiry, revocation or a worker service restart ends observation. This does not move a process or recover a frozen worker.
+
+In MCP use `axs_job` with actions `share` (job, reader, ttl_ms), `observe` (job) and `unshare` (job, reader). The [Rust client](rust/README.md) offers the same operations.
+
 ### Page through a file
 
 For files up to 32 MiB, `axs_read` with `snapshot: "new"` returns a token. Send it as `snapshot` with the next byte offset for every subsequent page. The host checks access again and returns bytes and the digest from the first read. Ordinary reads always read the current file. Use the returned digest as `if_match` for a conditional edit.

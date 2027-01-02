@@ -60,7 +60,10 @@ type job struct {
 
 	mu   sync.Mutex
 	meta jobMeta
-	bump chan struct{} // closed and replaced when a PTY produces output
+	// Held under mu. Never persist a grant beyond the lifetime of the replay cache.
+	observer     string
+	observeUntil time.Time
+	bump         chan struct{} // closed and replaced when a PTY produces output
 }
 
 type jobTable struct {

@@ -9,7 +9,7 @@ import (
 )
 
 // commands are the words that main understands, in the order of the usage text.
-var commands = strings.Fields(`find pair relay up shell attach ui show run exec ask capacity jobs wait kill output screen type cp read write
+var commands = strings.Fields(`find pair relay up shell attach ui show run exec ask capacity jobs wait share unshare observe kill output screen type cp read write
 	edit ls stat forward ports proxy ssh-config id host info grant serve service address authorize revoke race mcp skill completion version help`)
 
 // Scripts ask axs itself for the words, so they never go out of date.
@@ -73,7 +73,7 @@ func words(at, cmd string) []string {
 		return append(hosts, commands...)
 	}
 	switch cmd {
-	case "shell", "attach", "run", "exec", "ask", "capacity", "jobs", "wait", "kill", "output", "screen", "type", "cp", "read", "write", "edit", "ls", "stat",
+	case "shell", "attach", "run", "exec", "ask", "capacity", "jobs", "wait", "share", "unshare", "observe", "kill", "output", "screen", "type", "cp", "read", "write", "edit", "ls", "stat",
 		"forward", "ports", "proxy", "ssh-config", "info", "grant", "race", "up":
 		return hosts
 	case "host":

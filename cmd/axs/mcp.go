@@ -66,10 +66,12 @@ var tools = []obj{
 				"a repeat returns the first run, with replayed=true. Keep every other argument the same: another command or wait_ms fails with id_conflict and runs nothing, and another head or tail may too. " +
 				"Use it for what must not happen twice. An error with retry=same_id that had no id names the one to repeat with"),
 		}),
-	tool("axs_job", "Look up a request without running it again, wait for a job, read output, signal it or list recent jobs. A missing job may have expired.",
+	tool("axs_job", "Look up a request without running it again, wait for a job, read output, signal it or list recent jobs. Share bounded output with a single authorized observer before switching machines. Observe checks a shared job once without running or controlling it. Unshare revokes that reader. A missing job may have expired.",
 		[]string{"action"}, obj{
-			"action":     obj{"type": "string", "enum": []string{"lookup", "wait", "read", "signal", "list"}},
+			"action":     obj{"type": "string", "enum": []string{"lookup", "wait", "read", "signal", "list", "share", "observe", "unshare"}},
 			"job":        str("Job id"),
+			"reader":     str("share/unshare: the observer public key from axs id, authorized on the worker with --op job.observe"),
+			"ttl_ms":     num("share only: required lifetime in milliseconds, 1000 through 86400000"),
 			"request_id": str("lookup only. The id passed to axs_exec or axs_terminal open on this host with this key"),
 			"wait_ms":    num("wait: return after this long. Default 30000"),
 			"stream":     obj{"type": "string", "enum": []string{"stdout", "stderr"}},
@@ -123,6 +125,8 @@ type toolArgs struct {
 	Tail      int               `json:"tail"`
 	Action    string            `json:"action"`
 	Job       string            `json:"job"`
+	Reader    string            `json:"reader"`
+	TTLms     int64             `json:"ttl_ms"`
 	RequestID string            `json:"request_id"`
 	Snapshot  string            `json:"snapshot"`
 	Stream    string            `json:"stream"`
@@ -293,6 +297,15 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			l := []wire.JobResult{}
 			err := c.Call(ctx, "job.list", p, 0, nil, &l, nil)
 			return obj{"jobs": l}, err
+		case "share", "unshare":
+			params := wire.ShareParams{Job: a.Job, Reader: a.Reader, TTLms: a.TTLms}
+			out := handoff{Host: a.Host}
+			return &out, c.Call(ctx, "job."+a.Action, params, 0, nil, &out.ShareResult, nil)
+		case "observe":
+			if err := c.Call(ctx, "job.observe", wire.ObserveParams{Job: a.Job}, 0, nil, &r, nil); err != nil {
+				return nil, err
+			}
+			return commandResult(&r), nil
 		case "wait", "lookup":
 			if a.Action == "lookup" {
 				p.Job, view.WaitMs = c.JobID(a.RequestID), 1
