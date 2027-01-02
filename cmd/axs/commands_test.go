@@ -71,9 +71,9 @@ func (m machineAt) must(arg ...string) string {
 }
 
 // serve starts a server and returns its host and port.
-func (m machineAt) serve() string {
+func (m machineAt) serve(arg ...string) string {
 	m.t.Helper()
-	c := m.cmd("", "serve", "--quiet", "--listen", "127.0.0.1:0")
+	c := m.cmd("", append([]string{"serve", "--quiet", "--listen", "127.0.0.1:0"}, arg...)...)
 	out, err := c.StdoutPipe()
 	if err != nil {
 		m.t.Fatal(err)
@@ -111,6 +111,7 @@ func (m machineAt) showCode(arg ...string) (code string, done func()) {
 func (m machineAt) showCodeIn(arg ...string) (code string, done func(), p *os.Process) {
 	m.t.Helper()
 	show := m.cmd("", append([]string{"pair", "--name", "guest"}, arg...)...)
+	show.Stderr = os.Stderr
 	out, err := show.StdoutPipe()
 	if err != nil {
 		m.t.Fatal(err)
@@ -134,6 +135,14 @@ func (m machineAt) showCodeIn(arg ...string) (code string, done func(), p *os.Pr
 			m.t.Fatalf("%v: %s", err, rest)
 		}
 	}, show.Process
+}
+
+// The server is found even if something else has its TCP port.
+func TestPairOverUDPAlone(t *testing.T) {
+	t.Parallel()
+	a, b := newMachine(t), newMachine(t)
+	host := a.pair(b, a.serve("--no-tcp"))
+	b.must("info", host)
 }
 
 func TestPairThenUse(t *testing.T) {
