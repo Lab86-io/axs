@@ -80,7 +80,7 @@ func TestNoRelayUnlessNamed(t *testing.T) {
 	if h := b.saved("far"); h.Relay != at {
 		t.Errorf("saved as %+v", h)
 	}
-	if out := b.must("far", "echo over there"); strings.TrimSpace(out) != "over there" {
+	if out := b.must("far", "echo reached"); strings.TrimSpace(out) != "reached" {
 		t.Errorf("%q", out)
 	}
 }
@@ -124,7 +124,7 @@ func TestPairFromAnywhere(t *testing.T) {
 	if err := json.Unmarshal([]byte(b.must("info", "far")), &i); err != nil || i.Relay != at {
 		t.Errorf("%v: %+v", err, i)
 	}
-	if out := b.must("far", "echo over there"); strings.TrimSpace(out) != "over there" {
+	if out := b.must("far", "echo reached"); strings.TrimSpace(out) != "reached" {
 		t.Errorf("%q", out)
 	}
 	if out := b.must("host", "ls"); !strings.Contains(out, "through 127.0.0.1:") {

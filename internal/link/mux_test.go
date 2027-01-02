@@ -202,16 +202,17 @@ func TestMuxStrangerIsRead(t *testing.T) {
 	t.Parallel()
 	c, raw := rawMux(t, func(nc net.Conn) Conn { return SmallMux(nc, 4, 32<<10) })
 	const n = 60
+	m := c.(*muxConn)
+	room := make(chan struct{}, 3)
 	go func() {
 		for i := range uint32(n) {
+			room <- struct{}{}
 			raw.Write(rawRecord(mOpen, 2*i+1, nil))
 			raw.Write(rawRecord(mData, 2*i+1, make([]byte, maxRecord)))
 			raw.Write(rawRecord(mFin, 2*i+1, nil))
-			if i%3 == 2 {
-				time.Sleep(20 * time.Millisecond) // for the streams to end
-			}
 		}
 	}()
+	open := func(id uint32) bool { m.mu.Lock(); defer m.mu.Unlock(); return m.streams[id] != nil }
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	for i := range n {
@@ -224,6 +225,13 @@ func TestMuxStrangerIsRead(t *testing.T) {
 		}
 		s.CancelRead()
 		s.Close()
+		for open(s.(*muxStream).id) {
+			if ctx.Err() != nil {
+				t.Fatal("a stream that is over still counts")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		<-room
 	}
 }
 

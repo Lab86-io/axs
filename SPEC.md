@@ -32,6 +32,7 @@ A connection offers four things: bidirectional streams opened by the client, one
 - QUIC version 1 (RFC 9000) with TLS 1.3 (RFC 9001) and datagrams (RFC 9221).
 - Endpoints must send initial packets of at most 1200 bytes, so that AXS works across tunnels with a 1280-byte MTU.
 - Endpoints should use a congestion control that does not take every lost packet for a full network, such as BBR. They should let a stream have 16 MiB under way, or a fast and distant link stays partly idle.
+- A client completes the handshake before the server does. If its last packets are lost until the server gives up, the client may not notice, since QUIC forbids it to repeat a request before the handshake is confirmed. Until it has heard from the server, it should therefore send a datagram of at least 64 bytes, all zero, about once a second. A server ignores that, or answers with a stateless reset if it no longer has the connection.
 
 ### 2.2 TCP
 
