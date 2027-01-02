@@ -44,7 +44,7 @@ func TestScriptsRunInTheLoginShell(t *testing.T) {
 	}
 	a, b := newMachine(t), newMachine(t)
 	a.env = []string{"SHELL=" + bash}
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	const line = `[[ a == a ]] && echo {1..3}`
 	if out := b.must(host, line); out != "1 2 3\n" {
 		t.Errorf("run: %q", out)
@@ -57,7 +57,7 @@ func TestScriptsRunInTheLoginShell(t *testing.T) {
 		a := newMachine(t)
 		a.env = []string{"SHELL=" + sh}
 		b := newMachine(t)
-		if out := b.must(a.pair(b, a.serve()), "echo a b"); out != "a b\n" {
+		if out := b.must(a.letIn(b, a.serve(), "there"), "echo a b"); out != "a b\n" {
 			t.Errorf("with %s: %q", sh, out)
 		}
 	}
@@ -66,7 +66,7 @@ func TestScriptsRunInTheLoginShell(t *testing.T) {
 func TestPipedInput(t *testing.T) {
 	posix(t)
 	a, b := newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	const script = "echo one\necho two\n"
 	for _, arg := range [][]string{
 		{"exec", host, "--", "sh", "-s"}, {"exec", host, "-i", "--", "sh", "-s"}, {"exec", host, "sh -s"}, {"exec", host + "," + host, "--", "sh", "-s"},
@@ -119,7 +119,7 @@ func TestPipedInput(t *testing.T) {
 func TestIdlePipe(t *testing.T) {
 	posix(t)
 	a, b := newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	run := func(arg ...string) (out, errs string, took time.Duration) {
 		t.Helper()
 		r, w, err := os.Pipe()
@@ -180,7 +180,7 @@ func TestIdlePipe(t *testing.T) {
 func TestInputOfALoop(t *testing.T) {
 	posix(t)
 	a, b := newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	list := filepath.Join(t.TempDir(), "list")
 	os.WriteFile(list, []byte("1\n2\n3\n"), 0o600)
 	loop := func(cmd string) (string, string) {
@@ -208,7 +208,7 @@ func TestInputOfALoop(t *testing.T) {
 func TestHeadAndTailCountLines(t *testing.T) {
 	posix(t)
 	a, b := newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	zeros := func(n int) string { return fmt.Sprintf("%09999d\n", n) }
 	for _, x := range []struct {
 		arg, head, tail string

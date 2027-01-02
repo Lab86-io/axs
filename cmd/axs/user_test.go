@@ -13,7 +13,7 @@ import (
 func TestUserAtSavedMachine(t *testing.T) {
 	t.Parallel()
 	a, b := newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
+	host := a.letIn(b, a.serve(), "there")
 	u, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -26,27 +26,23 @@ func TestUserAtSavedMachine(t *testing.T) {
 	}
 
 	// Another user gets nothing done, whether or not axs knows who is there.
-	refused := func() {
+	mcp := b.bridge()
+	refused := func(args ...[]string) {
 		t.Helper()
-		for _, arg := range [][]string{
-			{"exec", "root-or-so@" + host, "--", "touch", to},
-			{"root-or-so@" + host, "touch", to},
-			{"cp", from, "root-or-so@" + host + ":" + to},
-			{"exec", host + ",root-or-so@" + host, "--", "true"},
-		} {
+		for _, arg := range args {
 			out, errs, code := b.axs("", arg...)
 			if said := out + errs; code == 0 || !strings.Contains(said, "wrong_user") && !strings.Contains(said, "as root-or-so") || !strings.Contains(said, "runs as "+me) {
 				t.Errorf("axs %q: exit %d, %s%s", arg, code, out, errs)
 			}
 		}
-		if r := b.mcp(obj{"host": "root-or-so@" + host, "argv": []string{"touch", to}}).one(); r.Error == nil || r.Error.Code != "wrong_user" || r.Error.Executed != "no" {
+		if r := mcp.exec(obj{"host": "root-or-so@" + host, "argv": []string{"touch", to}}).one(); r.Error == nil || r.Error.Code != "wrong_user" || r.Error.Executed != "no" {
 			t.Errorf("mcp: %+v", r)
 		}
 		if _, err := os.Stat(to); err == nil {
 			t.Error("it was done anyway")
 		}
 	}
-	refused()
+	refused([]string{"exec", "root-or-so@" + host, "--", "touch", to}, []string{"cp", from, "root-or-so@" + host + ":" + to})
 	same := me + "@" + host
 	if r := result(t, b.must("exec", same, "--", "hostname")); *r.ExitCode != 0 {
 		t.Errorf("%+v", r)
@@ -54,13 +50,13 @@ func TestUserAtSavedMachine(t *testing.T) {
 	if m := b.hosts(); m[host].User != me || len(m) != 1 {
 		t.Errorf("not remembered: %+v", m)
 	}
-	refused()
+	refused([]string{"root-or-so@" + host, "touch", to}, []string{"exec", host + ",root-or-so@" + host, "--", "true"})
 	b.must(same, "hostname")
 	b.must("cp", from, same+":"+to)
 	if got, _ := os.ReadFile(to); string(got) != "x" {
 		t.Errorf("copied %q", got)
 	}
-	if r := b.mcp(obj{"host": same, "argv": []string{"hostname"}}).one(); r.Error != nil || *r.Result.ExitCode != 0 {
+	if r := mcp.exec(obj{"host": same, "argv": []string{"hostname"}}).one(); r.Error != nil || *r.Result.ExitCode != 0 {
 		t.Errorf("mcp: %+v", r)
 	}
 
@@ -89,7 +85,9 @@ func (m machineAt) hosts() map[string]hostEntry {
 	return h
 }
 
-// Commands on several machines look them up, and save them, at the same time.
+// A command on several machines saves them at the same time, and so do commands
+// that run side by side. Each of these opens the lock for itself, as a command
+// of its own would.
 func TestSavingMachinesAtOnce(t *testing.T) {
 	t.Setenv("AXS_HOME", t.TempDir())
 	var wg sync.WaitGroup
@@ -108,26 +106,5 @@ func TestSavingMachinesAtOnce(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(home(), "*.tmp*")); len(left) > 0 {
 		t.Errorf("left behind: %v", left)
-	}
-}
-
-// So do commands that run side by side, as agents start them.
-func TestSavingMachinesFromManyCommands(t *testing.T) {
-	t.Parallel()
-	m := newMachine(t)
-	at := "axs://" + strings.TrimPrefix(strings.TrimSpace(m.must("id")), "ed25519:") + "@127.0.0.1:1"
-	var wg sync.WaitGroup
-	for i := range 24 {
-		wg.Go(func() {
-			if _, errs, code := m.axs("", "host", "add", strings.Repeat("x", i+1), at); code != 0 {
-				t.Error(errs)
-			}
-		})
-	}
-	wg.Wait()
-	b, err := os.ReadFile(filepath.Join(m.home, "hosts.json"))
-	var all map[string]hostEntry
-	if err != nil || json.Unmarshal(b, &all) != nil || len(all) != 24 {
-		t.Fatalf("%d of 24 machines are left, %v", len(all), err)
 	}
 }

@@ -26,8 +26,11 @@ func open(t *testing.T, h *host, code string, caps wire.Caps) {
 	}
 }
 
+// Checking a code takes much of the processor, on purpose, and with the race
+// detector even more. So the tests here come one after the other, before those
+// that run in parallel. On a small machine they would not be done in time.
+
 func TestPairing(t *testing.T) {
-	t.Parallel()
 	h := startHost(t)
 	id, code := newID(t), ident.NewCode()
 	pair := func(id *ident.Identity, code string) (Paired, error) {
@@ -60,7 +63,6 @@ func TestPairing(t *testing.T) {
 }
 
 func TestPairingEndsAfterWrongTries(t *testing.T) {
-	t.Parallel()
 	h := startHost(t)
 	code := ident.NewCode()
 	open(t, h, code, wire.Caps{Ops: []string{"*"}})
@@ -84,7 +86,6 @@ func TestPairingEndsAfterWrongTries(t *testing.T) {
 // Someone between the two machines sees and passes on everything, but cannot
 // become part of the pairing.
 func TestPairingWithSomeoneInTheMiddle(t *testing.T) {
-	t.Parallel()
 	h := startHost(t)
 	code := ident.NewCode()
 	open(t, h, code, wire.Caps{Ops: []string{"*"}})
@@ -130,7 +131,6 @@ func TestPairingWithSomeoneInTheMiddle(t *testing.T) {
 
 // A machine that merely answers must not be taken for the one with the code.
 func TestPairingWithAnImpostor(t *testing.T) {
-	t.Parallel()
 	l, err := tls.Listen("tcp", "127.0.0.1:0", ident.ServerTLS(newID(t)))
 	if err != nil {
 		t.Fatal(err)

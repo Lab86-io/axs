@@ -15,17 +15,22 @@ import (
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
-// mcpCall is one axs_exec call in a bridge of its own.
-type mcpCall struct {
+// mcpBridge is an axs mcp. It answers the calls in turn.
+type mcpBridge struct {
 	t   *testing.T
 	cmd *exec.Cmd
+	in  io.Writer
 	out *bufio.Reader
 }
 
-func (m machineAt) mcp(arg obj) *mcpCall {
+func (m machineAt) bridge() *mcpBridge {
 	m.t.Helper()
-	q, _ := json.Marshal(obj{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": obj{"name": "axs_exec", "arguments": arg}})
-	c := m.cmd(string(q)+"\n", "mcp")
+	c := m.cmd("", "mcp")
+	c.Stdin = nil
+	in, err := c.StdinPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
 	out, err := c.StdoutPipe()
 	if err != nil {
 		m.t.Fatal(err)
@@ -34,7 +39,17 @@ func (m machineAt) mcp(arg obj) *mcpCall {
 		m.t.Fatal(err)
 	}
 	m.t.Cleanup(func() { c.Process.Kill(); c.Wait() })
-	return &mcpCall{m.t, c, bufio.NewReader(out)}
+	return &mcpBridge{m.t, c, in, bufio.NewReader(out)}
+}
+
+// exec calls axs_exec. What comes back is for one, each or text to read.
+func (c *mcpBridge) exec(arg obj) *mcpBridge {
+	c.t.Helper()
+	q, _ := json.Marshal(obj{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": obj{"name": "axs_exec", "arguments": arg}})
+	if _, err := c.in.Write(append(q, '\n')); err != nil {
+		c.t.Fatal(err)
+	}
+	return c
 }
 
 // answer is what came back from one host.
@@ -45,7 +60,7 @@ type answer struct {
 	Error  *wire.Error `json:"error"`
 }
 
-func (c *mcpCall) text() (string, bool) {
+func (c *mcpBridge) text() (string, bool) {
 	c.t.Helper()
 	l, err := c.out.ReadBytes('\n')
 	var r struct {
@@ -60,7 +75,7 @@ func (c *mcpCall) text() (string, bool) {
 	return r.Result.Content[0].Text, r.Result.IsError
 }
 
-func (c *mcpCall) one() (a answer) {
+func (c *mcpBridge) one() (a answer) {
 	c.t.Helper()
 	s, bad := c.text()
 	to := any(&a.Result)
@@ -73,7 +88,7 @@ func (c *mcpCall) one() (a answer) {
 	return a
 }
 
-func (c *mcpCall) each() []answer {
+func (c *mcpBridge) each() []answer {
 	c.t.Helper()
 	s, _ := c.text()
 	var r struct{ Hosts []answer }
@@ -89,11 +104,8 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	}
 	t.Parallel()
 	a, a2, b := newMachine(t), newMachine(t), newMachine(t)
-	host := a.pair(b, a.serve())
-	at := a2.serve()
-	code, done := a2.showCode()
-	b.must("pair", at, strings.ToLower(code), "--name", "other")
-	done()
+	host := a.letIn(b, a.serve(), "there")
+	a2.letIn(b, a2.serve(), "other")
 	log, release := filepath.Join(t.TempDir(), "log"), filepath.Join(t.TempDir(), "release")
 	runs := func() int { b, _ := os.ReadFile(log); return strings.Count(string(b), "ran") }
 	call := func(id string, more obj) obj {
@@ -107,7 +119,7 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	// The bridge dies with the connection before the answer: the command cannot
 	// end until it is released.
 	const id = "deploy-2027-01-02-a"
-	first := b.mcp(call(id, nil))
+	first := b.bridge().exec(call(id, nil))
 	for range 1200 {
 		if runs() > 0 {
 			break
@@ -123,7 +135,8 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	if b, _ := io.ReadAll(first.out); len(b) > 0 {
 		t.Fatalf("it had answered: %s", b)
 	}
-	again := b.mcp(call(id, nil)) // while the command still runs
+	mcp := b.bridge()                // for all the calls that follow
+	again := mcp.exec(call(id, nil)) // while the command still runs
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -134,20 +147,20 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 
 	// Other lines of the same run are harmless, whether the host tells or not.
 	for _, n := range []int{1, 2} {
-		if r := b.mcp(call(id+"-lines", obj{"head": n})).one(); r.Error != nil || n == 2 && !r.Result.Replayed || runs() != 2 {
+		if r := mcp.exec(call(id+"-lines", obj{"head": n})).one(); r.Error != nil || n == 2 && !r.Result.Replayed || runs() != 2 {
 			t.Errorf("the first %d lines: %+v, %d runs", n, r, runs())
 		}
 	}
 	os.WriteFile(log, []byte("ran\n"), 0o600)
 
 	for name, more := range map[string]obj{"command": {"argv": []string{"true"}}, "wait": {"wait_ms": 1234}, "view": {"tail": 1}} {
-		if r := b.mcp(call(id, more)).one(); r.Error == nil || r.Error.Code != "id_conflict" || r.Error.Executed != "no" || r.ID != "" {
+		if r := mcp.exec(call(id, more)).one(); r.Error == nil || r.Error.Code != "id_conflict" || r.Error.Executed != "no" || r.ID != "" {
 			t.Errorf("another %s with the same id: %+v", name, r)
 		}
 	}
 	for _, bad := range []string{"short", "has spaces in it, sadly", strings.Repeat("x", 65)} {
 		for _, hosts := range []string{host, host + ",other"} {
-			if r := b.mcp(call(bad, obj{"host": hosts})).one(); r.Error == nil || r.Error.Code != "bad_request" || !strings.Contains(r.Error.Message, "16-64") {
+			if r := mcp.exec(call(bad, obj{"host": hosts})).one(); r.Error == nil || r.Error.Code != "bad_request" || !strings.Contains(r.Error.Message, "16-64") {
 				t.Errorf("id %q: %+v", bad, r)
 			}
 		}
@@ -161,18 +174,18 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	// if the connection broke and axs repeated it.
 	both := obj{"host": host + ", other"}
 	for n, again := range []bool{false, true} {
-		got := b.mcp(call(id+"-both", both)).each()
+		got := mcp.exec(call(id+"-both", both)).each()
 		if len(got) != 2 || got[0].Error != nil || got[1].Error != nil || again && !(got[0].Result.Replayed && got[1].Result.Replayed) || runs() != 3 {
 			t.Errorf("time %d on two hosts: %+v, %d runs", n+1, got, runs())
 		}
 	}
-	got := b.mcp(call(id, both)).each()
+	got := mcp.exec(call(id, both)).each()
 	if len(got) != 2 || !got[0].Result.Replayed || got[1].Error != nil || runs() != 4 {
 		t.Errorf("one host had it before: %+v, %d runs", got, runs())
 	}
 
 	for range 2 {
-		if r := b.mcp(call("", nil)).one(); r.Error != nil {
+		if r := mcp.exec(call("", nil)).one(); r.Error != nil {
 			t.Errorf("without an id: %+v", r)
 		}
 	}

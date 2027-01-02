@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -111,6 +112,14 @@ func loadTaught() (t taught) {
 	return t
 }
 
+func changeTaught(change func(*taught)) error {
+	return inTurn(taughtPath(), func() error {
+		t := loadTaught()
+		change(&t)
+		return saveFile(taughtPath(), t)
+	})
+}
+
 const (
 	absent = iota
 	current
@@ -136,6 +145,7 @@ func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:
 // write puts the guide in its places. It leaves edited ones alone without force.
 func (t taught) write(gs []guide, force bool) error {
 	var failed error
+	wrote := map[string]string{}
 	for _, g := range gs {
 		switch t.state(g.path) {
 		case current:
@@ -153,9 +163,9 @@ func (t taught) write(gs []guide, force bool) error {
 			}
 			fmt.Fprintf(os.Stderr, "%s can use axs from its next start: %s\n", inWords(g.names), g.path)
 		}
-		t.Wrote[g.path] = sum([]byte(skill))
+		wrote[g.path] = sum([]byte(skill))
 	}
-	return errors.Join(failed, saveFile(taughtPath(), t))
+	return errors.Join(failed, changeTaught(func(t *taught) { maps.Copy(t.Wrote, wrote) }))
 }
 
 func writeGuide(path string) error {
@@ -180,9 +190,8 @@ func cmdSkill(fs *flag.FlagSet, in []string) {
 	if len(gs) == 0 {
 		die(errors.New("found no coding agent that axs knows on this machine; axs skill prints the guide, for you to put where yours reads it"))
 	}
-	t := loadTaught()
-	t.Declined = false
-	if err := t.write(gs, *force); err != nil {
+	err := loadTaught().write(gs, *force)
+	if err = errors.Join(err, changeTaught(func(t *taught) { t.Declined = false })); err != nil {
 		die(err)
 	}
 }
@@ -216,8 +225,7 @@ func offerGuide() {
 	}
 	fmt.Fprintln(os.Stderr)
 	if !agreed(fmt.Sprintf("Show %s on this machine how to use axs? This adds a short guide to their skills.", inWords(names))) {
-		t.Declined = true
-		saveFile(taughtPath(), t)
+		changeTaught(func(t *taught) { t.Declined = true })
 		fmt.Fprintf(os.Stderr, "You can do it later with: %s\n", later)
 		return
 	}

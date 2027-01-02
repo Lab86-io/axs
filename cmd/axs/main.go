@@ -219,13 +219,28 @@ func saveHost(name string, h hostEntry) error {
 	return changeHosts(func(m map[string]hostEntry) error { m[name] = h; return nil })
 }
 
-// changeHosts changes the saved machines. Others wait for it: one command may
-// look up several machines at once, and several commands may run side by side.
+// changeHosts changes the saved machines.
 func changeHosts(change func(map[string]hostEntry) error) error {
-	if err := os.MkdirAll(home(), 0o700); err != nil {
+	return inTurn(hostsPath(), func() error {
+		m, err := loadHosts()
+		if err != nil {
+			return err
+		}
+		if err := change(m); err != nil {
+			return err
+		}
+		return saveFile(hostsPath(), m)
+	})
+}
+
+// inTurn runs do, which reads a file, changes it and writes it back. Others wait
+// for it: one command may look up several machines at once, and several commands
+// may run side by side.
+func inTurn(path string, do func() error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	l, err := os.OpenFile(hostsPath()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	l, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
@@ -233,14 +248,7 @@ func changeHosts(change func(map[string]hostEntry) error) error {
 	if err := lockFile(l); err != nil && !errors.Is(err, errors.ErrUnsupported) {
 		return fmt.Errorf("locking %s: %w", l.Name(), err)
 	}
-	m, err := loadHosts()
-	if err != nil {
-		return err
-	}
-	if err := change(m); err != nil {
-		return err
-	}
-	return saveFile(hostsPath(), m)
+	return do()
 }
 
 func saveFile(path string, v any) error {
