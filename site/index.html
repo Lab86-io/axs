@@ -46,10 +46,10 @@
     <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/axs/releases/latest/download/install.sh | sh</code></dd>
     <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/axs/releases/latest/download/install.ps1 | iex</code></dd>
     <dt>On the machine to reach</dt><dd><code>axs pair</code></dd>
-    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD-R4FW</code></dd>
+    <dt>Here, with the code it shows</dt><dd><code>axs pair K7QM-2XPD</code></dd>
     <dt>Open a terminal</dt><dd><code>axs robot</code></dd>
   </dl>
-  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. The two can be on different networks, and no port has to be open. If ssh already works, <code>axs you@robot</code> offers to do both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
+  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>axs you@robot</code> offers to do both sides at once. With Tailscale, <code>axs service install --tailnet</code> on each machine is enough.</p>
 </section>
 
 <section class="when">
@@ -80,7 +80,7 @@
     <dt>an app only knows ssh</dt>
     <dd><code>axs ssh-config robot --install</code> gives it the host <code>robot.axs</code>, which lasts through outages like everything else.</dd>
     <dt>both machines sit behind routers</dt>
-    <dd>A relay introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on, and you can run your own.</dd>
+    <dd>Run <code>axs relay serve</code> on any machine with a public address. It introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on.</dd>
     <dt>a firewall blocks UDP</dt>
     <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
   </dl>

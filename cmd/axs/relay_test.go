@@ -49,6 +49,42 @@ func (m machineAt) saved(name string) hostEntry {
 	return all[name]
 }
 
+// A machine uses no relay until its owner names one. The line that axs pair then
+// shows is all that the other machine needs.
+func TestNoRelayUnlessNamed(t *testing.T) {
+	t.Parallel()
+	a, b := newMachine(t), newMachine(t)
+	a.env, b.env = []string{"AXS_RELAY="}, []string{"AXS_RELAY="}
+	a.serve()
+	if code, _ := a.showCode(); len(code) != 9 {
+		t.Errorf("a code without a relay is %s", code)
+	}
+	if out := a.must("relay"); !strings.Contains(out, "does not use a relay") {
+		t.Errorf("%s", out)
+	}
+	if _, errs, n := a.axs("", "relay", "on"); n != 255 || !strings.Contains(errs, "say which relay") {
+		t.Errorf("%d %s", n, errs)
+	}
+	if _, errs, n := b.axs("", "host", "add", "x", "axs://"+strings.Repeat("A", 43), "--relay"); n != 255 || !strings.Contains(errs, "say which one") {
+		t.Errorf("%d %s", n, errs)
+	}
+
+	at := startRelay(t)
+	a.must("relay", "on", at)
+	code, done := a.showCode()
+	if len(code) != 14 {
+		t.Fatalf("the code %s only works nearby", code)
+	}
+	b.must("pair", code, "--name", "far", "--relay", at)
+	done()
+	if h := b.saved("far"); h.Relay != at {
+		t.Errorf("saved as %+v", h)
+	}
+	if out := b.must("far", "echo over there"); strings.TrimSpace(out) != "over there" {
+		t.Errorf("%q", out)
+	}
+}
+
 // The machines share no network here, as far as they know: nobody is told where
 // the server listens.
 func TestPairFromAnywhere(t *testing.T) {
@@ -259,7 +295,7 @@ func TestPairWithoutRelay(t *testing.T) {
 	if out := a.must("relay"); !strings.Contains(out, "does not use a relay") {
 		t.Errorf("the relay stayed on: %s", out)
 	}
-	if _, errs, n := newMachine(t).axs("", "pair", "K7QM-2XPD-R4FW"); n != 255 || !strings.Contains(errs, "may not ask a relay") {
+	if _, errs, n := newMachine(t).axs("", "pair", "K7QM-2XPD-R4FW"); n != 255 || !strings.Contains(errs, "add --relay ADDRESS") {
 		t.Errorf("%d %s", n, errs)
 	}
 }

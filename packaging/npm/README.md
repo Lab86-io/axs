@@ -4,7 +4,7 @@ A remote shell for people and agents. It survives a lost connection, and one pro
 
 ```sh
 npm install -g axs-shell
-axs pair          # on the machine you want to reach, on any network; it shows a code
+axs pair          # on the machine you want to reach; it shows a code
 axs pair CODE     # on this one
 ```
 
