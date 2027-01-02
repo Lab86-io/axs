@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  high_level_summary_in_walkthrough: true # and not in the description of the pull request
+  path_filters:
+    - "!internal/quic/**" # a copy of quic-go; scripts/vendor-quic.sh checks it
