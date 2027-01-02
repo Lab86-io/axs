@@ -61,7 +61,8 @@ Commands
   axs exec HOST[,HOST...] [-c SCRIPT | -- ARGV...]    print one JSON result per host
       SCRIPT runs in the login shell there, as with ssh; ARGV in no shell at all
       --cwd DIR  --env K=V  --timeout DUR (kill after)
-      -n (leave stdin alone, as in a loop that reads it)  -i (wait for stdin however long it takes)
+      -n (leave stdin alone, as in a loop that reads it)
+      -i (exec: wait for stdin however long it takes, and not only as long as --wait)
       --wait DUR (exec: return "running" after)  --id ID (16-64 characters)
       --head LINES  --tail LINES (exec: show only the start or the end of the output)
       --clean (drop escape codes and progress redraws)  --pty (exec: with a screen)
@@ -560,7 +561,10 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		}
 		p.Clean = *clean
 	}
-	useStdin := !*pty && stdin.on(hasInput) || stdin.v == "true"
+	useStdin, patience := !*pty && stdin.on(hasInput) || stdin.v == "true", *wait
+	if stdin.v == "true" {
+		patience = 0 // no limit
+	}
 	if cmd == "exec" {
 		p.View = show.view(wait.Milliseconds(), *clean)
 		if *pty {
@@ -568,10 +572,6 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		}
 		var body func() io.Reader
 		if useStdin {
-			patience := *wait
-			if stdin.v == "true" {
-				patience = 0
-			}
 			body = readInput(os.Stdin, patience)
 		}
 		if hosts := strings.Split(a.pos[0], ","); len(hosts) > 1 {
@@ -602,7 +602,7 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		go forwardSignals(ctl)
 		s := client.Streams{Stdout: os.Stdout, Stderr: os.Stderr, Control: ctl}
 		if useStdin {
-			s.Stdin = os.Stdin
+			s.Stdin = streamInput(os.Stdin, patience)
 		}
 		r, err = c.Run(ctx, p, s)
 	}

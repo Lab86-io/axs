@@ -94,6 +94,54 @@ func TestPipedInputSurvivesARestart(t *testing.T) {
 	}
 }
 
+// turns is a body that all attempts share, as they do an open file.
+type turns struct {
+	now   atomic.Int32
+	mixed atomic.Bool
+}
+
+type turn struct {
+	*turns
+	n    int32
+	left int
+}
+
+func (r *turn) Read(p []byte) (int, error) {
+	time.Sleep(150 * time.Millisecond) // longer than the pause between attempts
+	if r.n != r.now.Load() {
+		r.mixed.Store(true)
+	}
+	if r.left--; r.left < 0 {
+		return 0, io.EOF
+	}
+	return copy(p, "x"), nil
+}
+
+func TestAttemptsTakeTurnsWithTheBody(t *testing.T) {
+	t.Parallel()
+	var got atomic.Int32
+	c := fakeClient(t, func(n int, st link.Stream, conn link.Conn) {
+		if n < 3 { // give up while the client is still sending
+			wire.ReadFrame(st, wire.MaxFrame)
+			st.CancelWrite()
+			return
+		}
+		for {
+			_, b, err := wire.ReadFrame(st, wire.MaxFrame)
+			if err != nil {
+				break
+			}
+			got.Add(int32(len(b)))
+		}
+		answer(st, `{"type":"result","result":{}}`)
+	})
+	body := new(turns)
+	err := c.Call(ctxT(t), "fs.write", struct{}{}, wire.FData, func() io.Reader { return &turn{body, body.now.Add(1), 3} }, nil, nil)
+	if err != nil || got.Load() != 3 || body.mixed.Load() {
+		t.Fatalf("%v, %d of 3 bytes arrived, an earlier attempt went on: %v", err, got.Load(), body.mixed.Load())
+	}
+}
+
 // Losing the answer of a long command must not count as having tried for long.
 func TestLongCommandIsAskedForAgain(t *testing.T) {
 	_, c, _ := setup(t)
