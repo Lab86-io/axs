@@ -138,7 +138,7 @@ func Dial(ctx context.Context, relay ident.Address, host string, t *tls.Config, 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	inner = &conn{link.QUIC(c, closeAll), s, e}
+	inner = &conn{link.Dialed(c, closeAll), s, e}
 	go func() { <-c.Context().Done(); s.forget(e); closeAll() }()
 	return inner, nil
 }

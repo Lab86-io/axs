@@ -161,6 +161,9 @@ struct Flows {
     /// Drops one packet of this many, in each direction. 0 drops none.
     loss: AtomicU32,
     count: AtomicU32,
+    /// From the server's first answer on, clients are not heard for this long.
+    gap: Mutex<Duration>,
+    answered: OnceLock<Instant>,
 }
 
 struct Flow {
@@ -190,6 +193,7 @@ impl Relay {
                         let mut b = vec![0; 2048];
                         loop {
                             let Ok(n) = back.recv(&mut b).await else { continue };
+                            state.answered.get_or_init(Instant::now);
                             if !state.drops() && !gone.load(Ordering::SeqCst) {
                                 near.send_to(&b[..n], from).await.ok();
                             }
@@ -197,7 +201,7 @@ impl Relay {
                     });
                     (out, dead)
                 };
-                if !state.drops() && !dead.load(Ordering::SeqCst) {
+                if !state.drops() && !state.in_gap() && !dead.load(Ordering::SeqCst) {
                     out.send(&b[..n]).await.ok();
                 }
             }
@@ -219,6 +223,12 @@ impl Relay {
         self.state.loss.store(n, Ordering::SeqCst);
     }
 
+    /// Loses what clients send for a while, starting in the middle of the first
+    /// handshake.
+    pub fn interrupt_handshake(&self, gap: Duration) {
+        *self.state.gap.lock().unwrap() = gap;
+    }
+
     /// How many connections came through so far.
     pub fn flows(&self) -> usize {
         self.state.m.lock().unwrap().len()
@@ -226,6 +236,10 @@ impl Relay {
 }
 
 impl Flows {
+    fn in_gap(&self) -> bool {
+        self.answered.get().is_some_and(|a| a.elapsed() < *self.gap.lock().unwrap())
+    }
+
     fn drops(&self) -> bool {
         let loss = self.loss.load(Ordering::SeqCst);
         self.blocked.load(Ordering::SeqCst)

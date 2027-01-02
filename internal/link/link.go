@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/quic"
@@ -82,12 +83,87 @@ func QUICConfig(server bool) *quic.Config {
 type quicConn struct {
 	*quic.Conn
 	cleanup func()
+	heard   atomic.Bool // the other side has sent more than the handshake
 }
 
-// QUIC wraps an established quic-go connection. cleanup runs on close.
-func QUIC(c *quic.Conn, cleanup func()) Conn { return &quicConn{c, cleanup} }
+// QUIC wraps a quic-go connection that a server accepted. cleanup runs on close.
+func QUIC(c *quic.Conn, cleanup func()) Conn { return &quicConn{Conn: c, cleanup: cleanup} }
 
-type quicStream struct{ *quic.Stream }
+// Dialed is QUIC for a connection that this side opened.
+func Dialed(c *quic.Conn, cleanup func()) Conn {
+	q := &quicConn{Conn: c, cleanup: cleanup}
+	go q.confirm()
+	return q
+}
+
+const (
+	gaveUp = 6 * time.Second // a bit longer than a server waits for the end of a handshake
+	silent = 3 * time.Second
+)
+
+// confirm ends the connection if the server does not have it. The client is done
+// with the handshake first. If its last packets are lost until the server gives
+// up, QUIC never finds out: a client may not repeat a request before the server
+// has confirmed the handshake, and nothing answers what it may repeat. So this
+// sends something new every second. A server that forgot the connection answers
+// it with a reset.
+func (c *quicConn) confirm() {
+	select {
+	case <-c.HandshakeComplete():
+	case <-c.Context().Done():
+		return
+	}
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	began := time.Now()
+	last := began
+	_, had := c.Bytes()
+	for {
+		select {
+		case <-t.C:
+		case <-c.Context().Done():
+			return
+		}
+		if c.heard.Load() {
+			return
+		}
+		late := time.Since(began) > gaveUp
+		if _, n := c.Bytes(); n != had {
+			if late { // only a server that has the connection still sends
+				return
+			}
+			had, last = n, time.Now()
+		} else if late && time.Since(last) > silent {
+			c.Conn.CloseWithError(0, "the handshake was not confirmed")
+			return
+		}
+		c.SendDatagram(make([]byte, 64)) // resets answer no smaller ones
+	}
+}
+
+// hear notes that n bytes came from the other side.
+func (c *quicConn) hear(n int) {
+	if n > 0 && !c.heard.Load() {
+		c.heard.Store(true)
+	}
+}
+
+func (c *quicConn) ReceiveDatagram(ctx context.Context) ([]byte, error) {
+	b, err := c.Conn.ReceiveDatagram(ctx)
+	c.hear(len(b))
+	return b, err
+}
+
+type quicStream struct {
+	*quic.Stream
+	c *quicConn
+}
+
+func (s quicStream) Read(p []byte) (int, error) {
+	n, err := s.Stream.Read(p)
+	s.c.hear(n)
+	return n, err
+}
 
 func (s quicStream) CancelRead()  { s.Stream.CancelRead(0) }
 func (s quicStream) CancelWrite() { s.Stream.CancelWrite(1) }
@@ -97,7 +173,7 @@ func (c *quicConn) Open(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, err
 	}
-	return quicStream{s}, nil
+	return quicStream{s, c}, nil
 }
 
 func (c *quicConn) Accept(ctx context.Context) (Stream, error) {
@@ -105,7 +181,7 @@ func (c *quicConn) Accept(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, err
 	}
-	return quicStream{s}, nil
+	return quicStream{s, c}, nil
 }
 
 type sendOnly struct{ *quic.SendStream }
@@ -115,7 +191,16 @@ func (sendOnly) CancelRead()                     {}
 func (sendOnly) SetReadDeadline(time.Time) error { return nil }
 func (s sendOnly) CancelWrite()                  { s.SendStream.CancelWrite(1) }
 
-type receiveOnly struct{ *quic.ReceiveStream }
+type receiveOnly struct {
+	*quic.ReceiveStream
+	c *quicConn
+}
+
+func (s receiveOnly) Read(p []byte) (int, error) {
+	n, err := s.ReceiveStream.Read(p)
+	s.c.hear(n)
+	return n, err
+}
 
 func (receiveOnly) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 func (receiveOnly) Close() error              { return nil }
@@ -135,7 +220,7 @@ func (c *quicConn) Pushed(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, err
 	}
-	return receiveOnly{s}, nil
+	return receiveOnly{s, c}, nil
 }
 
 func (c *quicConn) CloseWithError(code uint64, msg string) {
@@ -179,7 +264,7 @@ func DialQUIC(ctx context.Context, addr string, t *tls.Config) (Conn, error) {
 		pc.Close()
 		return nil, err
 	}
-	return QUIC(c, func() {
+	return Dialed(c, func() {
 		// Give the close packet a moment to leave before the socket goes.
 		go func() { tr.Close(); pc.Close() }()
 	}), nil

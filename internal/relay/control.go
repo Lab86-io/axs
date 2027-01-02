@@ -79,7 +79,7 @@ func reach(ctx context.Context, s *Socket, tr *quic.Transport, relay ident.Addre
 		c, err := tr.DialEarly(dctx, net.UDPAddrFromAddrPort(a), t, quicConfig(false))
 		cancel()
 		if err == nil {
-			return &leg{conn: link.QUIC(c, nil), udp: a}, nil
+			return &leg{conn: link.Dialed(c, nil), udp: a}, nil
 		}
 		if i == 0 {
 			first = err

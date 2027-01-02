@@ -695,6 +695,19 @@ async fn typing_with_loss() -> Res {
     Ok(())
 }
 
+/// The server gives up on the handshake, which the client believes complete.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_outage_during_the_handshake() -> Res {
+    let host = host!();
+    let relay = Relay::to(host.at()).await;
+    let gap = Duration::from_secs(7);
+    relay.interrupt_handshake(gap);
+    let start = Instant::now();
+    host.client_at(relay.port, quic()).info().await?;
+    assert!(start.elapsed() > gap && start.elapsed() < gap + Duration::from_secs(4), "{:?}", start.elapsed());
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[cfg_attr(windows, ignore = "runs Unix commands on the host")]
 async fn typing_into_an_outage() -> Res {
