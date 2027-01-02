@@ -160,10 +160,12 @@ Like every terminal, it keeps running when you leave. `axs attach robot` brings 
 ```sh
 axs robot 'make test 2>&1 | tail'                 # streams output, returns the exit code
 axs robot git commit -m "it's done"               # each argument arrives exactly as you gave it
+axs robot bash -s < setup.sh                      # input goes along, from a file or a pipe
 axs exec web1,web2,web3 -- systemctl is-active nginx    # one JSON result per machine
+axs exec robot --tail 20 -- make test             # only the last 20 lines, and the real exit code
 ```
 
-One quoted string runs in a shell there. Several words do not, so there is nothing to quote twice.
+One quoted string runs in your login shell there, as with ssh. Several words run in no shell, so there is nothing to quote twice. In a loop that reads a list from its input, add `-n` after the name, as with ssh.
 
 ```sh
 axs cp -r site robot:www                          # copies a folder, and sends only what changed

@@ -380,17 +380,41 @@ func (c *Client) CallID(ctx context.Context, id, op string, params any, typ byte
 		defer st.CancelRead()
 		stop := context.AfterFunc(ctx, func() { st.CancelRead(); st.CancelWrite() })
 		defer stop()
-		if body != nil {
-			// The server may answer before reading everything, so a write error
-			// is not final. The response decides.
-			if err := copyFrames(st, typ, body()); err != nil && !link.IsReset(err) {
+		// The server may answer before it has read everything, and the body may
+		// have no end, so both go on at once. A reset is not final: the answer
+		// decides.
+		sent := make(chan error, 1)
+		if body == nil {
+			st.Close()
+		} else {
+			go func() {
+				err := copyFrames(st, typ, body())
+				if err == nil || link.IsReset(err) {
+					st.Close()
+					sent <- nil
+					return
+				}
+				sent <- err // first, so that it is there when the read fails
 				st.CancelWrite()
-				return conn, err
-			}
+				st.CancelRead()
+			}()
+			defer func() {
+				select {
+				case <-sent:
+				default:
+					st.CancelWrite()
+				}
+			}()
 		}
-		st.Close()
 		ev, err := readEvent(st)
 		if err != nil {
+			select {
+			case e := <-sent:
+				if sent <- nil; e != nil {
+					err = e
+				}
+			default:
+			}
 			return conn, err
 		}
 		if out != nil {
@@ -481,7 +505,8 @@ func copyFrames(w io.Writer, typ byte, r io.Reader) error {
 	}
 }
 
-// Exec runs a command and returns one bounded result.
+// Exec runs a command and returns one bounded result. It sends stdin as it
+// comes, and does not wait for its end once the command is over.
 func (c *Client) Exec(ctx context.Context, id string, p wire.ExecParams, stdin func() io.Reader) (*wire.JobResult, error) {
 	p.Stream, p.Stdin = false, stdin != nil
 	var r wire.JobResult

@@ -184,7 +184,7 @@ type PTY struct {
 // user's login shell.
 type ExecParams struct {
 	Argv      []string          `json:"argv,omitempty"`
-	Script    string            `json:"script,omitempty"` // run by /bin/sh, or PowerShell on Windows
+	Script    string            `json:"script,omitempty"` // run by the login shell, or PowerShell on Windows
 	Cwd       string            `json:"cwd,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
 	Stdin     bool              `json:"stdin,omitempty"` // false: /dev/null
@@ -194,10 +194,14 @@ type ExecParams struct {
 	View
 }
 
+// MaxView is the most that Head and Tail may add up to. It keeps a result under
+// MaxFrame.
+const MaxView = 64 << 10
+
 // View controls how much a job result returns.
 type View struct {
 	WaitMs int64 `json:"wait_ms,omitempty"` // return "running" after this long; 0 = until exit
-	Head   int   `json:"head,omitempty"`
+	Head   int   `json:"head,omitempty"`    // bytes
 	Tail   int   `json:"tail,omitempty"`
 	Clean  bool  `json:"clean,omitempty"` // drop escape codes and overwritten progress lines
 }
@@ -377,6 +381,80 @@ func MakeOutput(size int64, head, tail []byte) *Output {
 		o.Tail = base64.StdEncoding.EncodeToString(tail)
 	}
 	return o
+}
+
+// parts returns the bytes of Data and Tail.
+func (o *Output) parts() (head, tail []byte) {
+	if o.Encoding == "" {
+		return []byte(o.Data), []byte(o.Tail)
+	}
+	head, _ = base64.StdEncoding.DecodeString(o.Data)
+	tail, _ = base64.StdEncoding.DecodeString(o.Tail)
+	return head, tail
+}
+
+// Clean drops escape codes and overwritten progress lines.
+func (o *Output) Clean() {
+	if o == nil {
+		return
+	}
+	head, tail := o.parts()
+	head, tail = Clean(head), Clean(tail)
+	if o.Data, o.Tail = string(head), string(tail); o.Encoding != "" {
+		o.Data, o.Tail = base64.StdEncoding.EncodeToString(head), base64.StdEncoding.EncodeToString(tail)
+	}
+}
+
+// Lines returns o with only the first head and the last tail lines. Omitted
+// then covers what was left out here as well.
+func (o *Output) Lines(head, tail int) *Output {
+	if o == nil {
+		return nil
+	}
+	first, last := o.parts()
+	if o.Omitted == nil {
+		last = first // all of it is here
+	}
+	a, z := firstLines(first, head), lastLines(last, tail)
+	if o.Omitted == nil && len(a)+len(z) >= len(first) {
+		a, z = first, nil
+	}
+	return MakeOutput(o.Size, a, z)
+}
+
+// HasLines reports whether o holds that many lines from each end, or everything.
+func (o *Output) HasLines(head, tail int) bool {
+	if o == nil || o.Omitted == nil {
+		return true
+	}
+	first, last := o.parts()
+	return bytes.Count(first, []byte("\n")) >= head && (tail <= 0 || len(lastLines(last, tail)) < len(last))
+}
+
+func firstLines(b []byte, n int) []byte {
+	for i, c := range b {
+		if n <= 0 {
+			return b[:i]
+		}
+		if c == '\n' {
+			n--
+		}
+	}
+	return b
+}
+
+func lastLines(b []byte, n int) []byte {
+	if n <= 0 {
+		return nil
+	}
+	for i := len(b) - 2; i >= 0; i-- { // a newline at the very end starts no line
+		if b[i] == '\n' {
+			if n--; n == 0 {
+				return b[i+1:]
+			}
+		}
+	}
+	return b
 }
 
 func trimEndRune(b []byte) []byte {

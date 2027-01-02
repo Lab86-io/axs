@@ -73,7 +73,7 @@ impl Command {
         Command::from(Params { argv: vec![program.into()], ..Params::default() })
     }
 
-    /// Runs text with `/bin/sh`, or with PowerShell on Windows.
+    /// Runs text with the user's login shell, or with PowerShell on Windows.
     pub fn script(text: impl Into<String>) -> Command {
         Command::from(Params { script: Some(text.into()), ..Params::default() })
     }

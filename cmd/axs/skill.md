@@ -19,14 +19,16 @@ Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean
 ## Run a command
 
     axs exec HOST -- git -C /srv/app status --short
-    axs exec HOST -c 'cd /srv/app && make test 2>&1 | tail -40'
+    axs exec HOST --tail 40 -c 'cd /srv/app && make test'
     axs exec web1,web2,web3 -- uptime
 
-- `axs exec HOST "one quoted command line"` is the same as `-c`.
+- `axs exec HOST "one quoted command line"` is the same as `-c`. Both run in the login shell of that machine, as with ssh. For another shell, name it: `-- bash -c '...'`.
 - After `--`, arguments arrive exactly as given. No remote shell parses them, so never add extra quoting. Use `-c` when you need pipes or `&&`.
 - It prints one JSON object: `state`, `exit_code`, `stdout.data`, `stderr.data`. With several hosts, one line each.
 - `state` is `running` if the job outlives `--wait` (default 60s). It keeps going. Follow it with `axs wait HOST JOB`.
 - Long output keeps its start and end. `stdout.omitted` gives the missing byte range. Read it with `axs output HOST JOB --offset N --limit N`.
+- `--tail 20` shows only the last 20 lines of each output, and `--head 20` the first. Unlike `| tail`, this keeps the exit code, and the rest stays readable with `axs output`.
+- Piped input and heredocs reach the command: `axs exec HOST -- bash -s < script.sh`. Inside a loop or script that is itself read from stdin, add `-n`, or the command takes the rest of it.
 - Add `--clean` for tools that draw progress bars.
 - Do not wrap commands in `nohup`, `tmux` or `&`. Use `--wait 1s` to start something and move on.
 

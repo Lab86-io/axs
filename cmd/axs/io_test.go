@@ -1,0 +1,244 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Lab86-io/axs/internal/wire"
+)
+
+func posix(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+}
+
+func result(t *testing.T, out string) (r wire.JobResult) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatalf("%v in %q", err, out)
+	}
+	return r
+}
+
+// A quoted command line means the same as it does to ssh.
+func TestScriptsRunInTheLoginShell(t *testing.T) {
+	posix(t)
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("needs bash")
+	}
+	a, b := newMachine(t), newMachine(t)
+	a.env = []string{"SHELL=" + bash}
+	host := a.pair(b, a.serve())
+	const line = `[[ a == a ]] && echo {1..3}`
+	if out := b.must(host, line); out != "1 2 3\n" {
+		t.Errorf("run: %q", out)
+	}
+	if r := result(t, b.must("exec", host, line)); r.Stdout.Data != "1 2 3\n" {
+		t.Errorf("exec: %+v", r.Stdout)
+	}
+
+	for _, sh := range []string{"/usr/sbin/nologin", "/bin/false", "/no/such/shell"} {
+		a := newMachine(t)
+		a.env = []string{"SHELL=" + sh}
+		b := newMachine(t)
+		if out := b.must(a.pair(b, a.serve()), "echo a b"); out != "a b\n" {
+			t.Errorf("with %s: %q", sh, out)
+		}
+	}
+}
+
+func TestPipedInput(t *testing.T) {
+	posix(t)
+	a, b := newMachine(t), newMachine(t)
+	host := a.pair(b, a.serve())
+	const script = "echo one\necho two\n"
+	for _, arg := range [][]string{
+		{"exec", host, "--", "sh", "-s"}, {"exec", host, "-i", "--", "sh", "-s"}, {"exec", host, "sh -s"}, {"exec", host + "," + host, "--", "sh", "-s"},
+		{"run", host, "--", "sh", "-s"}, {"run", host, "-i", "--", "sh", "-s"}, {host, "sh", "-s"},
+	} {
+		out, errs, code := b.axs(script, arg...)
+		if want := strings.Count(arg[1], ",") + 1; code != 0 || errs != "" || strings.Count(strings.ReplaceAll(out, `\n`, "\n"), "one\ntwo\n") != want {
+			t.Errorf("axs %q: exit %d, %q %q", arg, code, out, errs)
+		}
+	}
+	for _, no := range []string{"-n", "-i=false"} {
+		if r := result(t, func() string { out, _, _ := b.axs(script, "exec", host, no, "--", "cat"); return out }()); r.Stdout.Size != 0 {
+			t.Errorf("%s: %+v", no, r.Stdout)
+		}
+	}
+
+	folder, _ := os.Open(t.TempDir())
+	defer folder.Close()
+	c := b.cmd("", "exec", host, "-i", "--", "cat")
+	c.Stdin = folder
+	if out, err := c.CombinedOutput(); err == nil || !strings.Contains(string(out), "standard input") {
+		t.Errorf("unreadable: %v %s", err, out)
+	}
+
+	// More than fits into any buffer on the way, from a file, and in pieces.
+	big := bytes.Repeat([]byte("0123456789abcde\n"), 1<<17)
+	file := filepath.Join(t.TempDir(), "big")
+	os.WriteFile(file, big, 0o600)
+	f, _ := os.Open(file)
+	defer f.Close()
+	pieces, w := io.Pipe()
+	go func() {
+		for i := range 4 {
+			time.Sleep(200 * time.Millisecond)
+			w.Write(big[i*len(big)/4 : (i+1)*len(big)/4])
+		}
+		w.Close()
+	}()
+	for what, in := range map[string]io.Reader{"file": f, "pieces": pieces} {
+		c := b.cmd("", "exec", host, "--", "wc", "-c")
+		c.Stdin = in
+		out, err := c.Output()
+		if err != nil || strings.TrimSpace(result(t, string(out)).Stdout.Data) != fmt.Sprint(len(big)) {
+			t.Errorf("%s: %v %s", what, err, out)
+		}
+	}
+}
+
+// Programs that start others sometimes leave a pipe open and never use it.
+func TestIdlePipe(t *testing.T) {
+	posix(t)
+	a, b := newMachine(t), newMachine(t)
+	host := a.pair(b, a.serve())
+	run := func(arg ...string) (out, errs string, took time.Duration) {
+		t.Helper()
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		defer w.Close()
+		c := b.cmd("", arg...)
+		var o, e bytes.Buffer
+		c.Stdin, c.Stdout, c.Stderr = r, &o, &e
+		start := time.Now()
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		stuck := time.AfterFunc(20*time.Second, func() { c.Process.Kill() })
+		defer stuck.Stop()
+		if err := c.Wait(); err != nil && c.ProcessState.ExitCode() != 75 {
+			t.Errorf("axs %q: %v %s%s", arg, err, &o, &e)
+		}
+		return o.String(), e.String(), time.Since(start)
+	}
+	// What does not read it does not wait for it.
+	for _, arg := range [][]string{{"exec", host, "echo hi"}, {"exec", host + "," + host, "echo hi"}, {"run", host, "echo hi"}, {host, "echo", "hi"}} {
+		if out, errs, took := run(arg...); !strings.Contains(out, "hi") || errs != "" || took > 10*time.Second {
+			t.Errorf("axs %q: %q %q after %v", arg, out, errs, took)
+		}
+	}
+	// What does gets an end, and the user a word about it.
+	out, errs, _ := run("exec", host, "--wait", "1s", "--", "cat")
+	if r := result(t, out); r.State != wire.Exited || *r.ExitCode != 0 || !strings.Contains(errs, "-i to wait longer") {
+		t.Errorf("%+v %q", r, errs)
+	}
+	// A long job goes on, and is not taken for one whose input broke off.
+	out, _, _ = run("exec", host, "--wait", "1s", "--", "sleep", "4")
+	r := result(t, out)
+	if r.State != wire.Running {
+		t.Fatalf("%+v", r)
+	}
+	if r = result(t, b.must("wait", host, r.Job)); r.State != wire.Exited || r.Reason != "" {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestInputOfALoop(t *testing.T) {
+	posix(t)
+	a, b := newMachine(t), newMachine(t)
+	host := a.pair(b, a.serve())
+	list := filepath.Join(t.TempDir(), "list")
+	os.WriteFile(list, []byte("1\n2\n3\n"), 0o600)
+	loop := func(cmd string) (string, string) {
+		c := b.cmd("")
+		c.Path, c.Args = "/bin/sh", []string{"sh", "-c", fmt.Sprintf(`while read n; do "%s" %s echo "$n"; done < "%s"`, os.Args[0], cmd, list)}
+		c.Stdin = nil
+		var o, e bytes.Buffer
+		c.Stdout, c.Stderr = &o, &e
+		c.Run()
+		return o.String(), e.String()
+	}
+	for _, cmd := range []string{"run " + host + " -n --", host + " -n"} {
+		if out, errs := loop(cmd); out != "1\n2\n3\n" || errs != "" {
+			t.Errorf("%s: %q %q", cmd, out, errs)
+		}
+	}
+	// Without -n, it says so and does not eat the list. At the end nothing is left to eat.
+	for _, cmd := range []string{"run " + host + " --", host} {
+		if out, errs := loop(cmd); out != "3\n" || strings.Count(errs, "add -n") != 2 {
+			t.Errorf("%s: %q %q", cmd, out, errs)
+		}
+	}
+}
+
+func TestHeadAndTailCountLines(t *testing.T) {
+	posix(t)
+	a, b := newMachine(t), newMachine(t)
+	host := a.pair(b, a.serve())
+	zeros := func(n int) string { return fmt.Sprintf("%09999d\n", n) }
+	for _, x := range []struct {
+		arg, head, tail string
+		omitted         [2]int64
+	}{
+		{"--tail 2 HOST 'seq 1 5'", "", "4\n5\n", [2]int64{0, 6}},
+		{"--head 2 HOST 'seq 1 5'", "1\n2\n", "", [2]int64{4, 10}},
+		{"--head 1 --tail 1 HOST 'seq 1 5'", "1\n", "5\n", [2]int64{2, 8}},
+		{"--head 3 --tail 3 HOST 'seq 1 5'", "1\n2\n3\n4\n5\n", "", [2]int64{}},
+		{"--tail 9 HOST 'seq 1 5'", "1\n2\n3\n4\n5\n", "", [2]int64{}},
+		{"--tail 2 HOST 'seq 100000 199999'", "", "199998\n199999\n", [2]int64{0, 699986}},
+		{"--head 2 --tail 1 HOST 'for i in 1 2 3 4; do printf %09999d $i; echo; done'", zeros(1) + zeros(2), zeros(4), [2]int64{20000, 30000}}, // longer lines than it asks for at first
+		{"--tail 1 HOST 'printf %099999d 1; echo'", "", strings.Repeat("0", 65534) + "1\n", [2]int64{0, 100000 - 65536}},                       // one line that is too long for any result
+		{"--head 1 --tail 1 --clean HOST 'printf \"a\\rb\\nc\\n1%%\\r2%%\\n\"'", "b\n", "2%\n", [2]int64{4, 6}},
+	} {
+		arg := []string{"exec"}
+		line, script, _ := strings.Cut(strings.Replace(x.arg, "HOST", host, 1), "'")
+		arg = append(append(arg, strings.Fields(line)...), strings.TrimSuffix(script, "'"))
+		r := result(t, b.must(arg...))
+		var omitted [2]int64
+		if r.Stdout.Omitted != nil {
+			omitted = *r.Stdout.Omitted
+		}
+		if r.Stdout.Data != x.head || r.Stdout.Tail != x.tail || omitted != x.omitted {
+			t.Errorf("%s: %+v, left out %v", x.arg, r.Stdout, omitted)
+		}
+	}
+	job := result(t, b.must("exec", host, "seq 1 5")).Job
+	if r := result(t, b.must("wait", host, job, "--tail", "1")); r.Stdout.Tail != "5\n" {
+		t.Errorf("wait: %+v", r.Stdout)
+	}
+	for _, arg := range [][]string{{"exec", host, "--tail", "-2", "true"}, {"run", host, "--tail", "2", "true"}} {
+		if out, errs, code := b.axs("", arg...); code == 0 || !strings.Contains(errs, "--tail") {
+			t.Errorf("axs %q: exit %d, %q %q", arg, code, out, errs)
+		}
+	}
+
+	call := func(tool string, arg obj) string {
+		q, _ := json.Marshal(obj{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": obj{"name": tool, "arguments": arg}})
+		out, _, _ := b.axs(string(q)+"\n", "mcp")
+		return out
+	}
+	if out := call("axs_exec", obj{"host": host, "script": "seq 1 5", "tail": 2}); !strings.Contains(out, `4\\n5\\n`) || strings.Contains(out, `3\\n`) {
+		t.Errorf("mcp: %s", out)
+	}
+	if out := call("axs_job", obj{"host": host, "action": "wait", "job": job, "head": 1}); !strings.Contains(out, `1\\n`) || strings.Contains(out, `2\\n`) {
+		t.Errorf("mcp wait: %s", out)
+	}
+}

@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,7 +39,7 @@ Start
   axs up [USER@]HOST [--tailnet]  set a machine up over your existing ssh login
   axs HOST                        open a terminal that survives a lost connection;
                                   offers to set HOST up first if only ssh knows it
-  axs HOST CMD ARG...             run one command, or "one quoted command line"
+  axs HOST [-n] CMD ARG...        run one command, or "one quoted command line"; -n as with ssh
   axs HOST -p "PROMPT"            have the coding agent on HOST answer a prompt
 
 Terminals (they keep running when you leave)
@@ -60,10 +59,13 @@ Agents
 Commands
   axs run  HOST [-c SCRIPT | -- ARGV...]    stream output, pass the exit code
   axs exec HOST[,HOST...] [-c SCRIPT | -- ARGV...]    print one JSON result per host
-      --cwd DIR  --env K=V  --timeout DUR (kill after)  -i (send stdin)
-      --wait DUR (exec: return "running" after)  --head N  --tail N  --id ID (16-64 characters)
+      SCRIPT runs in the login shell there, as with ssh; ARGV in no shell at all
+      --cwd DIR  --env K=V  --timeout DUR (kill after)
+      -n (leave stdin alone, as in a loop that reads it)  -i (wait for stdin however long it takes)
+      --wait DUR (exec: return "running" after)  --id ID (16-64 characters)
+      --head LINES  --tail LINES (exec: show only the start or the end of the output)
       --clean (drop escape codes and progress redraws)  --pty (exec: with a screen)
-  axs jobs HOST                   axs wait HOST JOB [--wait DUR]
+  axs jobs HOST                   axs wait HOST JOB [--wait DUR] [--head LINES] [--tail LINES]
   axs kill HOST JOB [--signal TERM]
   axs output HOST JOB [--stream stderr] [--offset N] [--limit N]
   axs screen HOST JOB [--settle 300ms]      print a terminal's screen as text
@@ -430,17 +432,21 @@ func main() {
 			}
 			die(err)
 		}
+		to := []string{cmd}
+		if len(in) > 1 && (in[0] == "-n" || in[0] == "-i") {
+			to, in = append(to, in[0]), in[1:]
+		}
 		switch {
 		case len(in) == 0 || len(in) == 1 && in[0] == "--":
 			cmdShell(ctx, cmd, "", nil)
 		case in[0] == "-p" || in[0] == "--print":
 			cmdAsk(ctx, fs, append([]string{cmd}, in...))
 		case in[0] == "--":
-			cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe"}, in...))
+			cmdRun(ctx, "run", fs, append(to, in...))
 		case len(in) == 1 && strings.ContainsAny(in[0], " \t\n|&;<>()$`"):
-			cmdRun(ctx, "run", fs, []string{cmd, "-i=pipe", "-c", in[0]}) // one string with a command line in it, as people give ssh
+			cmdRun(ctx, "run", fs, append(to, "-c", in[0])) // one string with a command line in it, as people give ssh
 		default:
-			cmdRun(ctx, "run", fs, append([]string{cmd, "-i=pipe", "--"}, in...))
+			cmdRun(ctx, "run", fs, append(append(to, "--"), in...))
 		}
 	}
 }
@@ -510,17 +516,17 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	var p wire.ExecParams
 	var env list
 	script := fs.String("c", "", "")
-	stdin := optFlag{}
+	stdin := optFlag{"pipe"} // as ssh does, but not from a terminal
 	fs.Var(&stdin, "i", "")
+	fs.BoolFunc("n", "", func(string) error { return stdin.Set("false") })
 	pty := fs.Bool("pty", false, "")
-	fs.BoolVar(&p.Clean, "clean", false, "")
+	clean := fs.Bool("clean", false, "")
 	timeout := fs.Duration("timeout", 0, "")
 	wait := fs.Duration("wait", 60*time.Second, "")
 	id := fs.String("id", client.NewID(), "")
 	fs.StringVar(&p.Cwd, "cwd", "", "")
 	fs.Var(&env, "env", "")
-	fs.IntVar(&p.Head, "head", 0, "")
-	fs.IntVar(&p.Tail, "tail", 0, "")
+	show := lineFlags(fs)
 	a := parse(fs, in)
 	if len(a.pos) == 2 && *script == "" && a.rest == nil { // axs run HOST "make test"
 		a.pos, *script = a.pos[:1], a.pos[1]
@@ -548,28 +554,37 @@ func cmdRun(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 		p.Env[k] = v
 	}
 	p.TimeoutMs = timeout.Milliseconds()
-	useStdin := stdin.on(piped) // a bare "axs HOST CMD" takes piped input, as ssh does
+	if cmd != "exec" {
+		if *show != (excerpt{}) {
+			die(errors.New("--head and --tail are for axs exec; axs run shows everything as it comes"))
+		}
+		p.Clean = *clean
+	}
+	useStdin := !*pty && stdin.on(hasInput) || stdin.v == "true"
 	if cmd == "exec" {
-		p.WaitMs = wait.Milliseconds()
+		p.View = show.view(wait.Milliseconds(), *clean)
 		if *pty {
 			p.PTY = &wire.PTY{Rows: 40, Cols: 120}
 		}
 		var body func() io.Reader
 		if useStdin {
-			b, err := io.ReadAll(os.Stdin)
-			if err != nil {
-				die(err)
+			patience := *wait
+			if stdin.v == "true" {
+				patience = 0
 			}
-			body = func() io.Reader { return bytes.NewReader(b) }
+			body = readInput(os.Stdin, patience)
 		}
 		if hosts := strings.Split(a.pos[0], ","); len(hosts) > 1 {
-			os.Exit(fanOut(ctx, hosts, *id, p, body))
+			os.Exit(fanOut(ctx, hosts, *id, p, body, *show, *clean))
 		}
 		c, err := dial(a.pos[0])
 		if err != nil {
 			die(err)
 		}
 		r, err := c.Exec(ctx, *id, p, body)
+		if err == nil {
+			show.cut(ctx, c, r, *clean)
+		}
 		c.Close()
 		if err != nil {
 			die(err)
@@ -626,7 +641,7 @@ func (f *optFlag) on(auto func() bool) bool {
 }
 
 // fanOut runs the same command on several hosts at once.
-func fanOut(ctx context.Context, hosts []string, id string, p wire.ExecParams, body func() io.Reader) int {
+func fanOut(ctx context.Context, hosts []string, id string, p wire.ExecParams, body func() io.Reader, show excerpt, clean bool) int {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	worst := 0
@@ -637,6 +652,7 @@ func fanOut(ctx context.Context, hosts []string, id string, p wire.ExecParams, b
 			if err == nil {
 				var r *wire.JobResult
 				if r, err = c.Exec(ctx, id, p, body); err == nil {
+					show.cut(ctx, c, r, clean)
 					line["result"], code = r, exitCode(r)
 				}
 				c.Close()
@@ -669,8 +685,7 @@ func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	fs.StringVar(&p.Stream, "stream", "stdout", "")
 	fs.Int64Var(&p.Offset, "offset", 0, "")
 	fs.Int64Var(&p.Limit, "limit", 0, "")
-	fs.IntVar(&p.Head, "head", 0, "")
-	fs.IntVar(&p.Tail, "tail", 0, "")
+	show := lineFlags(fs)
 	a := parse(fs, in)
 	if cmd == "jobs" {
 		a.need(1, "jobs HOST")
@@ -686,8 +701,18 @@ func cmdJobs(ctx context.Context, cmd string, fs *flag.FlagSet, in []string) {
 	var r wire.JobResult
 	switch cmd {
 	case "wait":
-		p.WaitMs = wait.Milliseconds()
-		call(ctx, a.pos[0], "job.wait", p, &r)
+		p.View = show.view(wait.Milliseconds(), false)
+		c, err := dial(a.pos[0])
+		if err != nil {
+			die(err)
+		}
+		if err = c.Call(ctx, "job.wait", p, 0, nil, &r, nil); err == nil {
+			show.cut(ctx, c, &r, false)
+		}
+		c.Close()
+		if err != nil {
+			die(err)
+		}
 		printJSON(os.Stdout, r)
 		os.Exit(exitCode(&r))
 	case "kill":
