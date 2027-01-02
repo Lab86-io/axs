@@ -97,6 +97,9 @@ func cmdRelay(ctx context.Context, fs *flag.FlagSet, in []string) {
 		}
 		fmt.Println("The relay is off. Only machines on your own networks can reach this one now.")
 	case a.pos[0] == "serve" && len(a.pos) == 1:
+		if *rate < 0 || *total < 0 {
+			die(errors.New("--rate and --total are in Mbit/s, and 0 means no limit"))
+		}
 		if len(listen) == 0 {
 			listen = list{":443"}
 		}

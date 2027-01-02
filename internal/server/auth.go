@@ -60,9 +60,9 @@ func LoadAuth(path string) (*AuthFile, error) {
 	return &f, nil
 }
 
-// EditAuth changes the key file. The lock keeps the server and the command line
-// from undoing each other's changes, such as a revoked key.
-func EditAuth(path string, edit func(*AuthFile) error) error {
+// locked keeps the server and the command line from undoing each other's changes
+// to a file, such as a revoked key.
+func locked(path string, change func() error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -82,6 +82,15 @@ func EditAuth(path string, edit func(*AuthFile) error) error {
 		time.Sleep(20 * time.Millisecond)
 	}
 	defer os.Remove(lock)
+	return change()
+}
+
+// EditAuth changes the key file.
+func EditAuth(path string, edit func(*AuthFile) error) error {
+	return locked(path, func() error { return editAuth(path, edit) })
+}
+
+func editAuth(path string, edit func(*AuthFile) error) error {
 	f, err := LoadAuth(path)
 	if err != nil {
 		return err

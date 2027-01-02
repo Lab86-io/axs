@@ -80,7 +80,7 @@
     <dt>an app only knows ssh</dt>
     <dd><code>axs ssh-config robot --install</code> gives it the host <code>robot.axs</code>, which lasts through outages like everything else.</dd>
     <dt>both machines sit behind routers</dt>
-    <dd>Run <code>axs relay serve</code> on any machine with a public address. It introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on.</dd>
+    <dd>Run <code>axs relay serve</code> on any machine with a public address, and <code>axs relay on</code> with the address it shows on the machine you want to reach. It introduces them, and where the routers allow it, they find a direct way. It cannot read what it passes on.</dd>
     <dt>a firewall blocks UDP</dt>
     <dd>axs switches to TCP and remembers that for the next ten minutes.</dd>
   </dl>

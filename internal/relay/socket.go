@@ -461,6 +461,13 @@ func (s *Socket) meet(e *end, id uint64, secret []byte, try []netip.AddrPort) {
 	s.mu.Lock()
 	s.pairs[id] = e
 	s.mu.Unlock()
+	e.mu.Lock()
+	gone := e.gone
+	e.mu.Unlock()
+	if gone { // forget may have missed what was only just noted
+		s.forget(e)
+		return
+	}
 	go s.keepKnocking(e)
 }
 

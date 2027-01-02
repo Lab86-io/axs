@@ -59,23 +59,61 @@ func LastPairing(state string) *Pairing {
 	return &p
 }
 
+// Open makes p the open code of this machine, and notes which relay to go back
+// to.
+func (p *Pairing) Open(state string) error {
+	return locked(PairPath(state), func() (err error) {
+		if p.Before, err = relayBefore(state); err != nil {
+			return err
+		}
+		if old := LastPairing(state); old != nil && old.By == "" && old.Before != "" {
+			p.Before = old.Before // this code replaces one that was not closed
+		}
+		return p.write(state)
+	})
+}
+
 // ClosePairing takes back a code that nobody used, and the relay that was turned
-// on for it.
-func ClosePairing(state string) {
-	if p := LastPairing(state); p != nil && p.By == "" && p.Before != "" {
-		ResetRelay(state, p.Before)
-	}
-	os.Remove(PairPath(state))
+// on for it. It does nothing if another code has replaced this one.
+func ClosePairing(state, code string) error {
+	return locked(PairPath(state), func() error {
+		p := LastPairing(state)
+		if p == nil || p.Code != code {
+			return nil
+		}
+		if p.By == "" && p.Before != "" {
+			if err := resetRelay(state, p.Before); err != nil {
+				p.Expires = 0 // the code is closed, and cleanUp tries again
+				if p.write(state) != nil {
+					os.Remove(PairPath(state))
+				}
+				return err
+			}
+		}
+		return os.Remove(PairPath(state))
+	})
 }
 
-// cleanUp does that when axs pair should have and did not, because it was killed.
-func cleanUp(state string) {
+// UndoRelay goes back to the relay from before a code, which stays open.
+func UndoRelay(state, code string) error {
+	return locked(PairPath(state), func() error {
+		if p := LastPairing(state); p != nil && p.Code == code && p.Before != "" {
+			return resetRelay(state, p.Before)
+		}
+		return nil
+	})
+}
+
+// cleanUp closes a code when axs pair should have and did not, because it was
+// killed.
+func cleanUp(state string) error {
 	if p := LastPairing(state); p != nil && time.Now().Unix() > p.Expires+1 {
-		ClosePairing(state)
+		return ClosePairing(state, p.Code)
 	}
+	return nil
 }
 
-func (p *Pairing) Write(state string) error {
+func (p *Pairing) write(state string) error {
 	b, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -97,6 +135,8 @@ func (s *Server) pairing() *Pairing {
 	return nil
 }
 
+var errNotPairing = wire.Refuse("not_pairing", "no code is open on this machine; run axs pair there to get one")
+
 // pair trades keys with a client that knows the open code.
 func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wire.Error) {
 	if e := wellFormed(req); e != nil {
@@ -113,9 +153,27 @@ func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wir
 	}
 	s.pairs.mu.Lock()
 	defer s.pairs.mu.Unlock()
+	if s.pairing() == nil {
+		return nil, errNotPairing
+	}
+	var out *wire.Pair
+	var refused *wire.Error
+	err := locked(PairPath(s.state), func() error {
+		out, refused = s.useCode(c, peer, q)
+		return nil
+	})
+	if err != nil {
+		s.logf("pair: %v", err)
+		return nil, wire.Refuse("internal", "the host could not use up the code")
+	}
+	return out, refused
+}
+
+// useCode needs the lock on the file, so that nothing opens the code again.
+func (s *Server) useCode(c *conn, peer string, q wire.Pair) (*wire.Pair, *wire.Error) {
 	p := s.pairing()
 	if p == nil || p.By != "" && p.By != peer {
-		return nil, wire.Refuse("not_pairing", "no code is open on this machine; run axs pair there to get one")
+		return nil, errNotPairing
 	}
 	if s.pairs.code != p.Code {
 		s.pairs.code, s.pairs.tries = p.Code, 0
@@ -127,7 +185,7 @@ func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wir
 	if !k.Check("client", q.Proof) {
 		if s.pairs.tries++; s.pairs.tries >= pairTries {
 			p.Failed = true
-			if err := p.Write(s.state); err != nil {
+			if err := p.write(s.state); err != nil {
 				os.Remove(PairPath(s.state)) // a code that cannot be closed must not stay
 			}
 		}
@@ -140,7 +198,7 @@ func (s *Server) pair(c *conn, peer string, req *wire.Request) (*wire.Pair, *wir
 		}
 		p.By, p.Name = peer, e.Name
 		// Used up first: if the key cannot be saved, a new code is needed.
-		if err := p.Write(s.state); err != nil {
+		if err := p.write(s.state); err != nil {
 			s.logf("pair: %v", err)
 			return nil, wire.Refuse("internal", "the host could not use up the code")
 		}

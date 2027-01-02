@@ -138,6 +138,12 @@ func Dial(ctx context.Context, relay ident.Address, host string, t *tls.Config, 
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	if err := context.Cause(dctx); err != nil && s.path(e) != Direct { // over came too early to close it
+		c.CloseWithError(0, "")
+		s.forget(e)
+		closeAll()
+		return nil, err
+	}
 	inner = &conn{link.Dialed(c, closeAll), s, e}
 	go func() { <-c.Context().Done(); s.forget(e); closeAll() }()
 	return inner, nil

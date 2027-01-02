@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lab86-io/axs/internal/quic"
@@ -51,6 +52,7 @@ type Server struct {
 	ops   opCache
 	tun   tunnels
 	pairs pairGuard
+	relay atomic.Pointer[ident.Address] // in use now, or empty
 
 	strangers *link.Gate // connections that nobody let in yet
 

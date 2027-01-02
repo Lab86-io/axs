@@ -124,24 +124,25 @@ func showCode(ctx context.Context, e server.AuthEntry, yes bool, through ident.A
 	defer stop()
 	code := ident.NewCode()
 	secret, _ := ident.ParseCode(code)
-	before := server.RelayBefore(stateDir())
-	if p := server.LastPairing(stateDir()); p != nil && p.By == "" && p.Before != "" {
-		before = p.Before // this code replaces one that was not closed
-	}
-	undo := func() { server.ClosePairing(stateDir()) }
-	p := server.Pairing{Code: secret, Expires: time.Now().Add(server.PairFor).Unix(), Entry: e, Before: before}
-	if err := p.Write(stateDir()); err != nil {
+	p := server.Pairing{Code: secret, Expires: time.Now().Add(server.PairFor).Unix(), Entry: e}
+	if err := p.Open(stateDir()); err != nil {
 		die(err)
 	}
+	told := func(err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "axs: the relay could not be set back to what it was: %v\n", err)
+		}
+	}
+	undo := func() { told(server.ClosePairing(stateDir(), secret)) }
 	if through.Key == "" {
-		server.ResetRelay(stateDir(), before)
+		told(server.UndoRelay(stateDir(), secret))
 	} else if plate, err := meetAt(ctx, through); err == nil {
 		code += "-" + plate
 	} else if ctx.Err() != nil {
 		undo()
 		os.Exit(130)
 	} else {
-		server.ResetRelay(stateDir(), before)
+		told(server.UndoRelay(stateDir(), secret))
 		fmt.Fprintf(os.Stderr, "axs: this code only works on your own networks: %v\n\n", err)
 		through = ident.Address{}
 	}

@@ -31,7 +31,7 @@ import (
 type machine struct {
 	Name     string  `json:"name"`
 	State    string  `json:"state"`
-	Where    string  `json:"where"` // tailscale, network, relay, ssh or saved
+	Where    string  `json:"where"` // tailscale, network, relay, direct, ssh or saved
 	Addr     string  `json:"address,omitempty"`
 	OS       string  `json:"os,omitempty"`
 	Software string  `json:"software,omitempty"`
@@ -40,6 +40,7 @@ type machine struct {
 
 	was   string      // its state in the last search, while this one has not reached it
 	reach *wire.Reach // what it says about itself, if it did
+	away  bool        // it was reached with the help of a relay
 }
 
 const (
@@ -259,7 +260,7 @@ func search(ctx context.Context, update func(machine)) error {
 	})
 	wg.Wait()
 	for n, m := range told {
-		h, r, far := saved[n], *m.reach, m.Where == "relay"
+		h, r, far := saved[n], *m.reach, m.away
 		if a, err := ident.ParseAddress(h.Addr); err == nil && far && moved[a.Key] != "" {
 			r.At = moved[a.Key] // it was seen there just now
 		}
@@ -331,8 +332,13 @@ func probe(ctx context.Context, m machine, addr ident.Address, h hostEntry) mach
 	case err == nil:
 		m.State, m.Software, m.MS = ready, i.Version, float64(time.Since(t0).Microseconds())/1000
 		m.reach = &i.Reach
-		if conn := c.Conn(); conn != nil && relay.Route(conn) != "" {
-			m.Where = "relay"
+		if conn := c.Conn(); conn != nil {
+			if way := relay.Route(conn); way != "" {
+				m.away, m.Where = true, "relay"
+				if way == relay.Direct {
+					m.Where = "direct"
+				}
+			}
 		}
 		if m.OS = i.OS; m.OS == "darwin" { // as Tailscale calls it
 			m.OS = "macOS"
@@ -480,7 +486,7 @@ func (m machine) matches(text string) bool {
 
 // where is how the machine is reached, in words.
 func (m machine) where() string {
-	return map[string]string{"tailscale": "Tailscale", "network": "local network", "relay": "through the relay", "ssh": "through ssh", "saved": m.Addr}[m.Where]
+	return map[string]string{"tailscale": "Tailscale", "network": "local network", "relay": "through the relay", "direct": "direct", "ssh": "through ssh", "saved": m.Addr}[m.Where]
 }
 
 func (m machine) detail() string {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Lab86-io/axs/internal/ident"
 	"github.com/Lab86-io/axs/internal/link"
+	"github.com/Lab86-io/axs/internal/wire"
 )
 
 func newID(t *testing.T) *ident.Identity {
@@ -293,7 +295,7 @@ func TestEarlyPacketsOverTCP(t *testing.T) {
 
 func TestPlates(t *testing.T) {
 	t.Parallel()
-	_, at := startRelay(t, Config{}, true)
+	r, at := startRelay(t, Config{}, true)
 	host, _ := startHost(t, at, false)
 	ctx := ctxT(t)
 	p, err := Plate(ctx, at, host)
@@ -303,11 +305,19 @@ func TestPlates(t *testing.T) {
 	if k, err := Find(ctx, at, p); err != nil || k != host.Pub {
 		t.Error(k, err)
 	}
-	again, err := Plate(ctx, at, host)
-	if err != nil {
-		t.Fatal(err)
+	// A second request may be the same one on another way.
+	if again, err := Plate(ctx, at, host); err != nil || again != p {
+		t.Errorf("asked twice: %s, then %s, %v", p, again, err)
 	}
-	if _, err := Find(ctx, at, p); err == nil && p != again {
+	r.mu.Lock()
+	x := r.plates[p]
+	x.end = x.end.Add(-plateAgain)
+	r.plates[p] = x
+	r.mu.Unlock()
+	if again, err := Plate(ctx, at, host); err != nil || again == p {
+		t.Errorf("a later code got %s again, %v", again, err)
+	}
+	if _, err := Find(ctx, at, p); err == nil {
 		t.Error("an old plate still works")
 	}
 	if on, err := Online(ctx, at, host); err != nil || !on {
@@ -329,6 +339,54 @@ func TestPlates(t *testing.T) {
 	}
 	if !refused.Load() {
 		t.Error("nothing slows down guessing")
+	}
+}
+
+// A host may register again on the connection that it has.
+func TestRegisterAgain(t *testing.T) {
+	t.Parallel()
+	r, at := startRelay(t, Config{}, true)
+	id := newID(t)
+	_, l := rawEnd(t, at, id, false)
+	register := func() link.Stream {
+		t.Helper()
+		st, err := send(ctxT(t), l.conn, "relay.host", struct{}{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if typ, err := event(st, nil); err != nil || typ != "result" {
+			t.Fatal(typ, err)
+		}
+		return st
+	}
+	first := register()
+	second := register()
+	first.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := first.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Error("the first registration should end:", err)
+	}
+	second.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, err := second.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the second registration ended:", err)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.homes[id.Pub] == nil || l.conn.Context().Err() != nil {
+		t.Error("the machine is gone")
+	}
+}
+
+// Clients that wait to be let in must not get past the limit together.
+func TestNoMoreThanTheLimit(t *testing.T) {
+	r := New(newID(t), Config{})
+	h := &home{key: "host", open: maxChannels, strangers: map[*channel]bool{}}
+	ended := false
+	c := &channel{home: h, client: &station{}, end: func() { ended = true }}
+	h.strangers[c] = true
+	r.channels[1] = c
+	r.meet(1, "host")
+	if c.known || h.open != maxChannels || !ended {
+		t.Errorf("known %v, open %d, ended %v", c.known, h.open, ended)
 	}
 }
 
@@ -361,6 +419,16 @@ func TestRelayRefuses(t *testing.T) {
 	event(st, nil)
 	if r.directs.Load() != 0 {
 		t.Error("a client learned where the host is")
+	}
+	for _, op := range []string{"relay.host", "relay.status", "relay.plate"} {
+		st, err := send(ctx, cc.s.leg.Load().conn, op, map[string]bool{"unexpected": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var we *wire.Error
+		if _, err := event(st, nil); !errors.As(err, &we) || we.Code != "bad_request" {
+			t.Errorf("%s with an unknown parameter: %v", op, err)
+		}
 	}
 	// A stranger who knows the channel's number cannot use it.
 	if err := echo(ctx, c, 10); err != nil {
