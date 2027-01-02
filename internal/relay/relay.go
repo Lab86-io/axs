@@ -733,7 +733,7 @@ func (r *Relay) register(key string, from netip.Prefix, s *station, events func(
 		h.plate = old.plate
 		r.evict(old)
 		if old.leg == s {
-			old.end()
+			go old.end() // it may wait for a machine that does not read
 		} else {
 			go old.leg.conn.CloseWithError(1, "replaced")
 		}

@@ -353,6 +353,24 @@ func (s *Socket) forget(e *end) {
 	}
 }
 
+// left is for a client that left the relay. It may be here in another way, which
+// the two ends do not notice at the same moment.
+func (s *Socket) left(e *end) {
+	forget := func() {
+		if s.path(e) != Direct {
+			s.forget(e)
+		}
+	}
+	e.mu.Lock()
+	met := e.secret != nil
+	e.mu.Unlock()
+	if met {
+		time.AfterFunc(giveUpAfter, forget)
+	} else {
+		forget()
+	}
+}
+
 // sweep drops peers that have been silent for longer than QUIC allows.
 func (s *Socket) sweep() {
 	old := time.Now().Add(-endIdle).UnixNano()

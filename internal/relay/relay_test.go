@@ -268,6 +268,33 @@ func TestDirectOutlivesTheRelay(t *testing.T) {
 	}
 }
 
+// The client may leave the relay before the host has noticed the direct way.
+func TestLeftBeforeTheHostNoticed(t *testing.T) {
+	t.Parallel()
+	_, at := startRelay(t, Config{}, true)
+	host, h := startHost(t, at, true)
+	ctx := ctxT(t)
+	c, err := Dial(ctx, at, host.Pub, ident.ClientTLS(newID(t), host.Pub, nil), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseWithError(0, "")
+	if err := echo(ctx, c, 10); err != nil {
+		t.Fatal(err)
+	}
+	cc := c.(*conn)
+	e := h.s.end(cc.e.ch, false)
+	waitFor(t, "a direct path", func() bool { return Route(c) == Direct && h.s.path(e) == Direct })
+	e.mu.Lock()
+	e.at = netip.AddrPort{}
+	e.mu.Unlock()
+	cc.s.leg.Load().conn.CloseWithError(0, "")
+	time.Sleep(100 * time.Millisecond)
+	if err := echo(ctx, c, 1<<20); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestFirstPacketCarriesTheRequest(t *testing.T) {
 	t.Parallel()
 	r, at := startRelay(t, Config{}, true)
@@ -402,6 +429,22 @@ func TestRegisterAgain(t *testing.T) {
 	if r.homes[id.Pub] == nil || l.conn.Context().Err() != nil {
 		t.Error("the machine is gone")
 	}
+}
+
+// A machine that does not read must not hold up the relay for the others.
+func TestRegisterDoesNotWait(t *testing.T) {
+	r, s, from := New(newID(t), Config{}), &station{}, netip.MustParsePrefix("192.0.2.1/32")
+	ended, read := make(chan struct{}), make(chan struct{})
+	r.register("host", from, s, nil, func() { <-read; close(ended) })
+	done := make(chan struct{})
+	go func() { defer close(done); r.register("host", from, s, nil, nil) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the relay waits for the machine")
+	}
+	close(read)
+	<-ended
 }
 
 // Clients that wait to be let in must not get past the limit together.
