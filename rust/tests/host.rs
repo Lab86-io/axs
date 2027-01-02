@@ -117,7 +117,7 @@ async fn commands() -> Res {
 async fn the_same_id_runs_once() -> Res {
     let host = host!();
     let c = host.client(Transport::Quic);
-    let cmd = Command::script("echo ran >> ~/count; cat ~/count").id("my-own-id-0123456789");
+    let cmd = Command::script("echo ran >> count; cat count").id("my-own-id-0123456789");
     let first = c.exec(&cmd).await?;
     let second = c.exec(&cmd).await?;
     assert_eq!((first.replayed, second.replayed), (false, true));
@@ -152,7 +152,7 @@ async fn streams() -> Res {
         assert!(run.wait().await?.success());
 
         // Input that breaks off must not look complete.
-        let (mut run, mut stdin) = c.run_with_stdin(&Command::script("cat > ~/cut; echo done")).await?;
+        let (mut run, mut stdin) = c.run_with_stdin(&Command::script("cat > cut; echo done")).await?;
         stdin.write(b"half").await?;
         drop(stdin);
         let r = run.wait().await?;
@@ -249,7 +249,7 @@ async fn a_command_outlives_its_connection() -> Res {
     let relay = Relay::to(host.at()).await;
     let c = host.client_at(relay.port, quic());
     let script =
-        "echo start >> ~/starts; for i in $(seq 1 50); do echo line $i; echo err $i >&2; sleep 0.1; done; exit 7";
+        "echo start >> starts; for i in $(seq 1 50); do echo line $i; echo err $i >&2; sleep 0.1; done; exit 7";
     let mut run = c.run(&Command::script(script)).await?;
     let (mut out, mut err) = (String::new(), String::new());
     let r = while_cutting(&relay, Duration::from_millis(1000), async {
@@ -277,7 +277,12 @@ async fn no_output_is_lost_when_input_breaks_off() -> Res {
     let relay = Relay::to(host.at()).await;
     let c = host.client_at(relay.port, quic());
     let data = numbers(12_000_000);
-    let mut run = c.run(&Command::new("cat").stdin(data.clone())).await?;
+    let (mut run, mut stdin) = c.run_with_stdin(&Command::new("cat")).await?;
+    let input = data.clone();
+    tokio::spawn(async move {
+        stdin.write(&input).await.ok();
+        std::future::pending::<()>().await; // it never ends by itself, however fast it goes
+    });
     let mut all = Vec::new();
     while let Some(x) = run.next().await? {
         if all.is_empty() {
@@ -289,7 +294,7 @@ async fn no_output_is_lost_when_input_breaks_off() -> Res {
     }
     assert_eq!(run.wait().await?.reason, "stdin_aborted");
     let size = c.wait_job(run.job(), None).await?.stdout.unwrap().size;
-    assert!(size > 1_000_000 && size < data.len() as u64, "{size}");
+    assert!(size > 1_000_000 && size <= data.len() as u64, "{size}");
     assert!(all.len() as u64 == size && data.starts_with(&all), "{} of {size} bytes", all.len());
     Ok(())
 }
@@ -302,7 +307,7 @@ async fn a_result_outlives_its_connection() -> Res {
     // The command takes longer than the client keeps trying to reach the host.
     let c = host.client_at(relay.port, hasty());
     let r = while_cutting(&relay, Duration::from_millis(700), async {
-        c.exec(&Command::script("echo start >> ~/once; sleep 3; echo done")).await
+        c.exec(&Command::script("echo start >> once; sleep 3; echo done")).await
     });
     assert_eq!(text(r.await?.stdout.as_ref()), "done\n");
     assert_eq!(std::fs::read_to_string(host.dir.join("once"))?, "start\n");
@@ -321,7 +326,7 @@ async fn nobody_knows_what_happened() -> Res {
     let relay = Relay::to(host.at()).await;
     let c = host.client_at(relay.port, hasty());
     // The request got there, and then nothing came back.
-    let cmd = Command::script("echo ran > ~/ran; sleep 1; echo end");
+    let cmd = Command::script("echo ran > ran; sleep 1; echo end");
     let gone = async {
         until("the command runs", || host.dir.join("ran").exists()).await;
         relay.block(true);
@@ -369,7 +374,7 @@ async fn a_revoked_key_says_nothing_about_the_past() -> Res {
         host.axs(&["revoke", &c.public_key().to_string()]);
         relay.cut();
     };
-    let cmd = Command::script("echo ran > ~/ran; sleep 5");
+    let cmd = Command::script("echo ran > ran; sleep 5");
     let (r, ()) = tokio::join!(c.exec(&cmd), gone);
     let e = r.unwrap_err();
     assert_eq!((e.code.as_str(), e.executed, e.job.is_some()), ("unauthorized", Executed::Unknown, true));
@@ -391,7 +396,7 @@ async fn the_wrong_host_gets_nothing() -> Res {
         let address = Address::new(host.address.key(), &other.at().to_string())?;
         let c = Client::new(id, address, Options { transport, early_data, ..impatient() });
         let start = Instant::now();
-        let e = c.exec(&Command::script("echo ran > ~/ran")).await.unwrap_err();
+        let e = c.exec(&Command::script("echo ran > ran")).await.unwrap_err();
         assert_eq!((e.code.as_str(), e.executed, e.retry), ("host_key_mismatch", Executed::No, Retry::Never));
         assert!(e.message.contains(&other.address.key().to_string()));
         assert!(start.elapsed() < Duration::from_secs(3));
@@ -411,7 +416,7 @@ async fn a_host_that_changes_its_key() -> Res {
     c.close().await;
     std::fs::remove_file(host.dir.join(".axs/server/host_key"))?;
     host.restart();
-    let e = c.exec(&Command::script("echo ran > ~/ran")).await.unwrap_err();
+    let e = c.exec(&Command::script("echo ran > ran")).await.unwrap_err();
     assert_eq!((e.code.as_str(), e.executed), ("host_key_mismatch", Executed::No));
     assert!(!host.dir.join("ran").exists());
     Ok(())
@@ -424,7 +429,7 @@ async fn a_restarted_host() -> Res {
     let c = host.client(Transport::Quic);
     for i in 0..3 {
         // The ticket from the last run is worthless now, and so is early data.
-        let r = c.exec(&Command::script("cat; echo x >> ~/count").stdin(format!("{i}"))).await?;
+        let r = c.exec(&Command::script("cat; echo x >> count").stdin(format!("{i}"))).await?;
         assert_eq!(text(r.stdout.as_ref()), format!("{i}"));
         host.restart();
         // Here the input only exists once.
@@ -482,7 +487,7 @@ async fn udp_that_stops_working() -> Res {
     let relay = Relay::to(host.at()).await;
     let _proxy = Proxy::on(relay.port, host.at()).await;
     let c = host.client_at(relay.port, impatient());
-    let cmd = Command::script("echo x >> ~/count; cat").stdin("input");
+    let cmd = Command::script("echo x >> count; cat").stdin("input");
     assert!(c.exec(&cmd).await?.success());
     assert_eq!(c.transport().await, Some(Transport::Quic));
     let mut t = c.terminal(&Command::script("read x; echo got $x; sleep 1"), Size::new(80, 24)).await?;
@@ -639,7 +644,7 @@ async fn terminals() -> Res {
 async fn typing(host: &Host, c: &Client, n: u32, pause: u64) -> Result<(String, Terminal), Box<dyn std::error::Error>> {
     let all: String = (0..n).map(|i| format!("{i},")).collect();
     let script =
-        format!("stty raw -echo; echo ready; head -c {} | tee ~/typed; stty sane; echo; echo DONE; sleep 1", all.len());
+        format!("stty raw -echo; echo ready; head -c {} | tee typed; stty sane; echo; echo DONE; sleep 1", all.len());
     let mut t = c.terminal(&Command::script(script), Size::new(80, 24)).await?;
     shows(&mut t, "the start", |s| s.to_string().contains("ready")).await;
     for i in 0..n {
@@ -748,7 +753,7 @@ async fn a_program_that_ends_during_an_outage() -> Res {
 async fn a_terminal_whose_host_restarts() -> Res {
     let mut host = host!();
     let c = host.client(Transport::Quic);
-    let t = c.terminal(&Command::script("echo x >> ~/count; sleep 9"), Size::new(80, 24)).await?;
+    let t = c.terminal(&Command::script("echo x >> count; sleep 9"), Size::new(80, 24)).await?;
     until("it runs", || host.dir.join("count").exists()).await;
     host.restart();
     let e = tokio::time::timeout(Duration::from_secs(10), t.wait()).await?.unwrap_err();
