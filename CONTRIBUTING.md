@@ -27,10 +27,12 @@ The Rust client library is in `rust/`.
 
 ## Releasing
 
-The first Access release needs publishing identities for `Lab86-io/access`. Check the Homebrew tap, the Pages URL, container permissions and registry ownership before enabling publishing. Keep the old release assets intact. npm and PyPI use `access-shell`, npm also uses one platform package per build, and the Rust crate is `access-client`. The command is `access` on every platform.
+Release builds need Go, Python 3 and .NET SDK 10 for the Chocolatey package. `scripts/build.sh` builds the six native programs. `packaging/build.sh` creates platform packages, portable archives, a standalone npm tarball, Python wheels and Windows manifests. `packaging/test.sh` exercises the local packages on Linux without changing the machine's installation.
+
+The GitHub release is enough to install with npm, uv, pipx, Chocolatey and a local WinGet manifest. Publishing by name to their community registries is separate. Keep the old release assets intact. npm and PyPI use `access-shell`, npm also uses one platform package per build, and the Rust crate is `access-client`.
 
 1. Change the version in `internal/wire/wire.go`, `rust/Cargo.toml` and `rust/Cargo.lock`, and commit.
-2. Push a tag such as `v0.5.0`. The [release workflow](https://github.com/Lab86-io/access/blob/main/.github/workflows/release.yml) builds and signs everything and publishes it.
+2. Push a tag such as `v0.7.0`. The [release workflow](https://github.com/Lab86-io/access/blob/main/.github/workflows/release.yml) builds the packages and publishes them with checksums and GitHub provenance. Check the separate Pages run for signed APT and RPM metadata, the Python wheel index and Scoop.
 
 `packaging/` makes the packages, and the test workflow builds them for every change. After a change to `go.mod`, the Nix build fails and prints the new `vendorHash` for `flake.nix`.
 

@@ -56,7 +56,7 @@ func New(priv ed25519.PrivateKey) (*Identity, error) {
 	// trust comes from pinning.
 	t := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "axs"},
+		Subject:      pkix.Name{CommonName: "access"},
 		NotBefore:    time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:     time.Date(2120, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
@@ -144,7 +144,7 @@ func ClientTLS(id *Identity, hostKey string, cache tls.ClientSessionCache) *tls.
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS13,
 		NextProtos:         []string{wire.ALPN},
-		ServerName:         "axs",
+		ServerName:         "access",
 		Certificates:       []tls.Certificate{id.Cert},
 		ClientSessionCache: cache,
 		// WebPKI verification is replaced by the pin below, not dropped.
@@ -181,7 +181,7 @@ func (a Address) String() string {
 
 func ParseAddress(s string) (Address, error) {
 	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "access" && u.Scheme != "axs") || u.User == nil || u.Hostname() == "" && u.Host != "" {
+	if err != nil || u.Scheme != "access" || u.User == nil || u.Hostname() == "" && u.Host != "" {
 		return Address{}, errors.New("address must look like access://<host key>@host[:port]")
 	}
 	key := keyPrefix + u.User.Username()
@@ -208,7 +208,7 @@ type Grant struct {
 	Caps wire.Caps `json:"caps"`
 }
 
-const grantDomain = "axs-grant-v0\n"
+const grantDomain = "access-grant-v0\n"
 
 func SignGrant(id *Identity, g Grant) (string, error) {
 	g.Iss = id.Pub

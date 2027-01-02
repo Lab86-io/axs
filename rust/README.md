@@ -7,7 +7,7 @@ connections on other machines, so that an app does not have to start `ssh`.
 If the network drops, everything goes on where it stopped. A command does not run
 twice, a key is not typed twice, and an open tunnel does not notice.
 
-The other machine needs an Access server, version 0.3 or later. Older axs hosts support the original operations. Check optional features before use.
+Use the Access server from the same release. Check optional features before use.
 
 ```sh
 cargo add access-client --path /path/to/access/rust   # run in your Rust app
@@ -53,7 +53,7 @@ It does not use [relays](https://github.com/Lab86-io/access#from-anywhere) yet. 
 a machine at home, on a tailnet or at a public address, and leaves out the ones that
 only a relay can reach.
 
-It uses the same identities and pins as the CLI. It checks `ACCESS_HOME`, then `AXS_HOME`, then an existing `~/.axs` or a new `~/.access`. It also accepts saved `axs://` addresses. An app can also bring its own `Identity` and `Address`.
+It uses the same identities and pins as the CLI. Set `ACCESS_HOME` to override `~/.access`. An app can also bring its own `Identity` and `Address`.
 
 ## Monitor a job from another machine
 
@@ -108,8 +108,7 @@ broke after the request was sent. If the command has a job, the error names it, 
 - Predicted typing (section 8.7)
 - Terminals without a screen on the host (`raw`)
 
-It is tested on Linux, macOS and Windows against version 0.5 of the server, and also
-works with 0.3.
+It is tested on Linux, macOS and Windows against the server built from the same source.
 
 ## Tests
 

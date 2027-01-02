@@ -2,6 +2,44 @@
 // when the visitor types.
 'use strict';
 const $ = id => document.getElementById(id);
+// All commands stay visible when JavaScript is unavailable.
+function installPicker(root) {
+  const methods = Array.from(root.querySelectorAll('dt'), dt => ({
+    label: dt.textContent, command: dt.nextElementSibling.textContent
+  }));
+  const label = document.createElement('label');
+  label.htmlFor = 'method';
+  label.textContent = 'Install with';
+  const select = document.createElement('select');
+  select.id = label.htmlFor;
+  for (const { label, command } of methods) select.add(new Option(label, command));
+  const platform = navigator.userAgentData?.platform || navigator.platform;
+  if (/^Win/i.test(platform)) select.selectedIndex = methods.findIndex(m => m.label.includes('PowerShell'));
+  if (/Linux/i.test(platform)) select.selectedIndex = methods.findIndex(m => m.label.includes('No root'));
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Copy command';
+  const command = document.createElement('code');
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  const update = () => { command.textContent = select.value; status.textContent = ''; };
+  select.addEventListener('change', update);
+  button.addEventListener('click', async () => {
+    const text = select.value;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (select.value === text) status.textContent = 'Copied';
+    } catch {
+      if (select.value !== text) return;
+      window.getSelection().selectAllChildren(command);
+      status.textContent = 'Command selected. Use your copy shortcut.';
+    }
+  });
+  update();
+  root.replaceChildren(label, select, button, status, command);
+}
+installPicker($('installer'));
+
 const NS = 'http://www.w3.org/2000/svg';
 const COLS = 58, ROWS = 13, SPAN = 32;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1,6 +1,8 @@
 # Access protocol version 0
 
-Status: draft 0.5, January 2027. "Must" and "must not" are requirements. Draft 0.5 adds relays (14) and longer pairing codes (11.3) to draft 0.4.
+Draft 0.7, January 2027. "Must" and "must not" are requirements.
+
+**Breaking change in 0.7.0.** Upgrade clients, workers and relays together. The protocol names, discovery packets, pairing and grant labels, and job ID namespace have changed. A client cannot use the new request-ID lookup to check an earlier launch. Finish outstanding jobs before upgrading. Recreate temporary grants after the upgrade.
 
 Access opens terminals, runs commands, moves files and forwards ports on remote machines. It covers the same ground as SSH, but it assumes that links drop, that programs repaint whole screens, and that the caller is often a program which retries, runs many things at once and cannot answer a prompt.
 
@@ -23,7 +25,7 @@ Access does not define any cryptography. It uses TLS 1.3 as published.
 
 ## 2. Transport
 
-The default port is 7422, for both UDP and TCP. The ALPN name is `axs/0`.
+The default port is 7422, for both UDP and TCP. The ALPN name is `access/0`.
 
 A connection offers four things: bidirectional streams opened by the client, one-way streams opened by the server, unordered datagrams that may be lost, and an error when the link fails. Each request uses one bidirectional stream, so a slow request does not delay another.
 
@@ -68,9 +70,9 @@ A datagram is a 1-byte kind and a payload, under 1000 bytes in total. Kind 1 is 
 
 A client can ask whether a server is at an address, or send the question to a broadcast address. The question is one UDP packet of at least 512 bytes to the server's port:
 
-`00` `axs who 0` `0A`, 8 random bytes, then zeros.
+`00` `access who 0` `0A`, 8 random bytes, then zeros.
 
-The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"access/0.5.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
+The server answers with `01` `access who 0` `0A`, the same 8 bytes, and JSON: `{"name":"robot", "key":"ed25519:…", "software":"access/0.7.0"}`. QUIC never sends a packet that starts with these bytes, so both share the port.
 
 - An answer must not be longer than the question. Otherwise a server could be used to flood someone else.
 - A server should answer private, link-local and tailnet addresses only.
@@ -80,7 +82,7 @@ The server answers with `01` `axs who 0` `0A`, the same 8 bytes, and JSON: `{"na
 
 - An identity is an Ed25519 key, written `ed25519:` followed by the unpadded base64url public key.
 - Each side presents its key in a self-signed X.509 certificate. Names and validity dates in the certificate have no meaning. Both sides must present one.
-- Accept the legacy `axs://` scheme with the same rules as `access://`. A host address is `access://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
+- A host address is `access://<base64url key>@<host>[:<port>]`. A client must refuse a server whose key differs from the address. It must not offer to continue.
 - Without a host and port, as in `access://<base64url key>@`, the address says only who the host is. A relay (section 14) then has to know where.
 
 ## 4. Framing
@@ -172,7 +174,7 @@ Codes:
 | `head`, `tail` | Bytes of each output to include. Default 8192 each, at most 65536 together |
 | `clean` | `true` to drop escape sequences and overwritten progress lines from the result |
 
-Every command is a job. Its id is `j` followed by the first 20 hex digits of SHA-256(`axs-job-v0` NUL client key NUL request id), so a client that lost its connection already knows it.
+Every command is a job. Its id is `j` followed by the first 20 hex digits of SHA-256(`access-job-v0` NUL client key NUL request id), so a client that lost its connection already knows it.
 
 - A job must outlive the connection that started it.
 - A job ends when its main process ends. Background children that still hold stdout must not delay the result.
@@ -382,7 +384,7 @@ A key marked `delegate` may lend access: `base64url(payload) "." base64url(signa
 {"v":0, "iss":"<lender>", "sub":"<borrower>", "aud":"<host key>", "exp":1798514371, "caps":{…}}
 ```
 
-The signature is Ed25519 over `axs-grant-v0`, a newline, then the payload bytes. The server must check the signature, that `sub` is the connected key, that `aud` is itself, and `exp`. Both the lender's and the grant's permissions must allow each action. A borrower cannot lend further. Removing the lender ends its grants.
+The signature is Ed25519 over `access-grant-v0`, a newline, then the payload bytes. The server must check the signature, that `sub` is the connected key, that `aud` is itself, and `exp`. Both the lender's and the grant's permissions must allow each action. A borrower cannot lend further. Removing the lender ends its grants.
 
 ### 11.2 Devices of the same owner
 
@@ -402,9 +404,9 @@ Two machines that share nothing yet can be introduced with a short code that a p
 1. The host makes a code of 8 random characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` and shows it as `XXXX-XXXX`. It is good for one client, for at most 10 minutes and for at most 5 wrong tries. Both sides accept small letters, spaces and hyphens in it, and compute with the 8 capital letters and digits. Anything else is a typing error, which the client should report without using up a try.
 2. The client connects without knowing the host's key. It must not send early data or use a session ticket. Once the handshake is complete, both sides compute, for this connection only:
 
-   - `salt`: 32 bytes from the TLS exporter with the label `EXPORTER-axs-pair` and an empty context
+   - `salt`: 32 bytes from the TLS exporter with the label `EXPORTER-access-pair` and an empty context
    - `k`: Argon2id of the code with this salt, 3 passes, 64 MiB, 4 lanes, 32 bytes (RFC 9106, second recommended option)
-   - `proof(who)`: HMAC-SHA256 with key `k` over `axs pair `, `who`, a newline, the host's key, a newline and the client's key, with keys written as in section 3
+   - `proof(who)`: HMAC-SHA256 with key `k` over `access pair `, `who`, a newline, the host's key, a newline and the client's key, with keys written as in section 3
 
 3. The client sends the operation `pair` with `{"proof": …, "name": "laptop"}`, where `proof` is `proof("client")` in unpadded base64url. Another connection has another proof, so each attempt uses a new `id`.
 4. The host checks the proof. It then saves the client's key with the permissions that its owner chose, uses up the code, and answers `{"proof": …, "name": "robot"}` with `proof("host")`.
@@ -460,7 +462,7 @@ Two machines behind routers cannot call each other. Both can call a relay, which
 
 ### 14.1 Talking to a relay
 
-The ALPN name is `axs-relay/0`. QUIC and TCP work as in section 2, and requests and events as in sections 4 to 6, without an `id`.
+The ALPN name is `access-relay/0`. QUIC and TCP work as in section 2, and requests and events as in sections 4 to 6, without an `id`.
 
 | Operation | Sent by | Parameters | Answer |
 |---|---|---|---|
@@ -500,7 +502,7 @@ A host must send `relay.meet` once it has accepted a request on a channel. Befor
 The relay then sends both ends a `meet` event with `{"channel": "…", "pair": "<16 hex digits>", "secret": "<32 bytes in base64>", "addr": "<address and port of the other end>"}`. The address is the one that the relay sees.
 
 1. Both ends start to knock at that address, about every 100 ms for 3 seconds, and every 10 seconds after that. Since both send, each router takes the other's packets for answers.
-2. The tag is the first 16 bytes of HMAC-SHA256 with the secret, over `axs knock host` or `axs knock client`, depending on the sender, a newline, and the knock up to the tag. Knocks with a wrong tag are ignored.
+2. The tag is the first 16 bytes of HMAC-SHA256 with the secret, over `access knock host` or `access knock client`, depending on the sender, a newline, and the knock up to the tag. Knocks with a wrong tag are ignored.
 3. A question is answered with the same nonce. An end may use a way once it got an answer from there to a question of its own.
 4. While it uses that way, it keeps asking, at least every 15 seconds. After a second without an answer it should send packets both ways, and after 5 seconds only through the relay again.
 

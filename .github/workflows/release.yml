@@ -28,12 +28,20 @@ jobs:
       - run: test "$(go run ./cmd/access version)" = "access/${VERSION#v}" && grep -qx "version = \"${VERSION#v}\"" rust/Cargo.toml
       - run: go test ./...
       - run: scripts/build.sh "${VERSION#v}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
       - run: packaging/build.sh "${VERSION#v}"
       # Anyone can check where a file came from with "gh attestation verify".
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/access-*
-      - run: gh release create "$VERSION" --verify-tag --generate-notes dist/access-* dist/install.* dist/homebrew/access.rb dist/SHA256SUMS
+          subject-path: |
+            dist/access-*
+            dist/install.*
+            dist/homebrew/access.rb
+            dist/wheels/*.whl
+            dist/SHA256SUMS
+      - run: gh release create "$VERSION" --verify-tag --generate-notes dist/access-* dist/install.* dist/homebrew/access.rb dist/wheels/*.whl dist/SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

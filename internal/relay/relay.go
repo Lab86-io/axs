@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	ALPN = "axs-relay/0"
+	ALPN = "access-relay/0"
 
 	// The ways that packets can take.
 	Relayed = "relay"
@@ -256,7 +256,7 @@ func (r *Relay) Serve(ctx context.Context, pc *net.UDPConn, tl net.Listener) err
 func (r *Relay) serveQUIC(ctx context.Context, pc *net.UDPConn) error {
 	// Each port has a key of its own. With one key for two of them, anybody could
 	// have one port write a reset for a connection on the other.
-	reset := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-relay-reset-v0\x00"+pc.LocalAddr().String()+"\x00"), r.id.Priv.Seed()...)))
+	reset := quic.StatelessResetKey(sha256.Sum256(append([]byte("access-relay-reset-v0\x00"+pc.LocalAddr().String()+"\x00"), r.id.Priv.Seed()...)))
 	port := &wirePort{pc, r}
 	tr := &quic.Transport{Conn: port, StatelessResetKey: &reset}
 	r.hands.Guard(tr, func() bool { all, _ := r.conns.Count(pc.LocalAddr()); return all > maxConns/2 })

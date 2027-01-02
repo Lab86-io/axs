@@ -67,7 +67,7 @@ async fn secure<T>(
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let name = "axs".try_into().or_else(|_| bad("server name"))?;
+    let name = "access".try_into().or_else(|_| bad("server name"))?;
     let io = tokio_rustls::TlsConnector::from(Arc::new(tls)).connect(name, io).await;
     let io = io.map_err(|e| Fault::Lost(e.to_string()))?;
     let secret = io.get_ref().1.export_keying_material([0; 32], super::EXPORTER, None).ok();

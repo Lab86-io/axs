@@ -167,7 +167,8 @@ func TestWho(t *testing.T) {
 	}
 	// The answer is no longer than the question, and short questions get none.
 	for _, n := range []int{20, 511} {
-		b := append([]byte("\x00axs who 0\n"), make([]byte, n-11)...)
+		b := make([]byte, n)
+		copy(b, "\x00access who 0\n")
 		if link.AnswerWho(b, link.Here{Key: "k"}) != nil {
 			t.Errorf("answered %d bytes", n)
 		}

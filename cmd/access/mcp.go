@@ -486,10 +486,6 @@ func mcp(ctx context.Context) {
 						Args json.RawMessage `json:"arguments"`
 					}
 					json.Unmarshal(m.Params, &p)
-					// An existing session may still cache the previous tool names.
-					if suffix, ok := strings.CutPrefix(p.Name, "axs_"); ok {
-						p.Name = "access_" + suffix
-					}
 					if len(p.Args) == 0 {
 						p.Args = json.RawMessage("{}")
 					}

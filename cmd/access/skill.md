@@ -1,6 +1,6 @@
 ---
 name: access
-description: Use Access (formerly axs) to run remote commands, recover jobs from another machine, drive terminals, edit files, compare workers or forward ports on authorized hosts. Use for the access CLI and access_* MCP tools.
+description: Use Access to run remote commands, recover jobs from another machine, drive terminals, edit files, compare workers or forward ports on authorized hosts. Use for the access CLI and access_* MCP tools.
 ---
 
 # Access
@@ -66,7 +66,7 @@ Only change access, services, exposure or trust when authorized. For CLI-only op
 
 ## Client settings
 
-- `ACCESS_HOME` selects a separate identity and saved hosts. When unset, existing installations reuse `AXS_HOME` or `~/.axs`, and fresh installs use `~/.access`. `ACCESS_RELAY=off` disables relay use. `ACCESS_NO_0RTT=1` disables early data.
+- `ACCESS_HOME` selects a separate identity and saved hosts. The default is `~/.access`. `ACCESS_RELAY=off` disables relay use. `ACCESS_NO_0RTT=1` disables early data.
 - `ACCESS_AGENT` picks an agent for ask. `ACCESS_SHELL` selects the host shell. `ACCESS_TAILSCALE` selects the Tailscale executable. For deployments, `access up --dist DIR` uses prebuilt binaries and `--name` or `--port` sets the destination alias or port.
 - In interactive shells, set `ACCESS_NO_PREDICT=1`, `ACCESS_NO_SHOW=1` or `ACCESS_NO_CLIPBOARD=1` to disable local prediction, viewer offers or clipboard integration. `ACCESS_IMAGES=kitty` or `off` overrides image detection.
 

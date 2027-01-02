@@ -124,7 +124,7 @@ From anywhere, without an open port
   access relay on ADDRESS            let others reach this machine through it; ADDRESS is what serve shows
   access relay                       is this machine reachable from anywhere?  access relay off
 
-HOST is a saved name, a device on your tailnet or an access:// address. USER@HOST works if access runs there as USER. State lives in $ACCESS_HOME, an existing ~/.axs or ~/.access.
+HOST is a saved name, a device on your tailnet or an access:// address. USER@HOST works if access runs there as USER. State lives in $ACCESS_HOME or ~/.access.
 In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
 Exit codes: the command's own; 128+N if signaled; 75 still running; 255 access error.
 `
@@ -141,12 +141,6 @@ func home() string {
 	h, err := os.UserHomeDir()
 	if err != nil {
 		die(err)
-	}
-	// Keep the original identity and host pins even if "up" or a file
-	// transfer has already created ~/.access/bin or ~/.access/paste.
-	legacy := filepath.Join(h, ".axs")
-	if _, err := os.Lstat(legacy); !os.IsNotExist(err) {
-		return legacy
 	}
 	return filepath.Join(h, ".access")
 }
@@ -302,7 +296,7 @@ func replaceFile(path string, b []byte, mode os.FileMode) error {
 
 func lookup(name string) (ident.Address, hostEntry, error) {
 	h := hostEntry{Addr: name}
-	if !strings.HasPrefix(name, "access://") && !strings.HasPrefix(name, "axs://") {
+	if !strings.HasPrefix(name, "access://") {
 		m, err := loadHosts()
 		if err != nil {
 			return ident.Address{}, h, err
@@ -452,20 +446,7 @@ func (a args) need(n int, form string) {
 	}
 }
 
-// Older service definitions and automation may still provide AXS_*.
-// Explicit values, including empty ones, take precedence over legacy values.
-func legacyEnv() {
-	for _, suffix := range strings.Fields("AGENT DIST GRANT HOME IMAGES JOB NO_0RTT NO_CLIPBOARD NO_PREDICT NO_SHOW RELAY RELEASES SERVICE_LABEL SHELL SHOW TAILSCALE") {
-		if _, set := os.LookupEnv("ACCESS_" + suffix); !set {
-			if legacy, ok := os.LookupEnv("AXS_" + suffix); ok {
-				os.Setenv("ACCESS_"+suffix, legacy)
-			}
-		}
-	}
-}
-
 func main() {
-	legacyEnv()
 	os.Setenv("QUIC_GO_DISABLE_RECEIVE_BUFFER_WARNING", "true")
 	ctx := context.Background()
 	if len(os.Args) < 2 {

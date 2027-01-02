@@ -340,19 +340,16 @@ func isAccess(pid int) bool {
 	return serverProgram(filepath.Base(name))
 }
 
-// Match both generations of server binaries, never an unrelated program
-// whose name happens to begin with "access".
+// Accept installed, test and release binaries. Linux truncates comm to 15 bytes.
 func serverProgram(name string) bool {
 	name = strings.TrimSuffix(name, ".exe")
-	for _, base := range []string{"access", "axs"} {
-		if name == base || name == base+".test" {
+	if name == "access" || name == "access.test" {
+		return true
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		release := "access-" + runtime.GOOS + "-" + arch
+		if name == release || runtime.GOOS == "linux" && len(release) > 15 && name == release[:15] {
 			return true
-		}
-		for _, arch := range []string{"amd64", "arm64"} {
-			release := base + "-" + runtime.GOOS + "-" + arch
-			if name == release || runtime.GOOS == "linux" && len(release) > 15 && name == release[:15] {
-				return true
-			}
 		}
 	}
 	return false

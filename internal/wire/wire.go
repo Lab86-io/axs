@@ -18,11 +18,11 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "access/0.6.0"
+var Software = "access/0.7.0"
 
 const (
 	Version     = 0
-	ALPN        = "axs/0"
+	ALPN        = "access/0"
 	DefaultPort = 7422
 
 	MaxFrame   = 1 << 20 // hard cap on any frame payload
@@ -132,7 +132,7 @@ func ValidID(s string) bool { return idRE.MatchString(s) }
 // JobID is deterministic so a client that lost its connection already knows
 // which job to ask about.
 func JobID(principal, requestID string) string {
-	h := sha256.Sum256([]byte("axs-job-v0\x00" + principal + "\x00" + requestID))
+	h := sha256.Sum256([]byte("access-job-v0\x00" + principal + "\x00" + requestID))
 	return "j" + hex.EncodeToString(h[:10])
 }
 

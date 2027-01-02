@@ -73,7 +73,7 @@ func loginEnv() []string {
 
 // Variables that describe the terminal the server itself was started in.
 var staleEnv = []string{"OLDPWD", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "TMUX", "TMUX_PANE",
-	"KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WT_SESSION", "ITERM_SESSION_ID", "ACCESS_HOME", "ACCESS_GRANT", "AXS_HOME", "AXS_GRANT", "ACCESS_SHOW", "AXS_SHOW"}
+	"KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WT_SESSION", "ITERM_SESSION_ID", "ACCESS_HOME", "ACCESS_GRANT", "ACCESS_SHOW"}
 
 func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 	var keys []string
@@ -100,7 +100,6 @@ func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 		set("PWD", p.Cwd)
 	}
 	set("ACCESS_JOB", j.meta.Job)
-	set("AXS_JOB", j.meta.Job)
 	if p.PTY != nil {
 		if p.PTY.Raw {
 			if p.PTY.Term != "" {
@@ -111,7 +110,6 @@ func (s *Server) jobEnv(p *wire.ExecParams, j *job) []string {
 			set("TERM", "xterm-256color")
 			set("COLORTERM", "truecolor")
 			set("ACCESS_SHOW", j.token)
-			set("AXS_SHOW", j.token)
 			if exe, err := os.Executable(); err == nil && !strings.ContainsAny(exe, " '\"\\:") && getenv(s.env, "BROWSER") == "" {
 				set("BROWSER", exe+" show") // links open on the viewer's machine
 			}

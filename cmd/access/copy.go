@@ -27,7 +27,7 @@ var absolute = regexp.MustCompile(`^(/|~(/|$)|[A-Za-z]:[/\\])`)
 
 func parsePlace(s string) place {
 	host, p, ok := strings.Cut(s, ":")
-	if strings.HasPrefix(s, "access://") || strings.HasPrefix(s, "axs://") { // access://KEY@HOST:PORT:PATH
+	if strings.HasPrefix(s, "access://") { // access://KEY@HOST:PORT:PATH
 		i := strings.LastIndex(s, ":")
 		host, p = s[:i], s[i+1:]
 	} else if !ok || host == "" || strings.ContainsAny(host, `/\`) || len(host) == 1 && runtime.GOOS == "windows" {

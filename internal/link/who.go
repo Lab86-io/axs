@@ -16,8 +16,8 @@ import (
 // bit pair. The answer is never longer than the question, so a server cannot be
 // used to flood someone else.
 const (
-	whoAsk    = "\x00axs who 0\n"
-	whoAnswer = "\x01axs who 0\n"
+	whoAsk    = "\x00access who 0\n"
+	whoAnswer = "\x01access who 0\n"
 	whoNonce  = 8
 	whoSize   = 512
 )

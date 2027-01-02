@@ -83,7 +83,7 @@ impl Proof {
     }
 
     fn text(&self, who: &str) -> String {
-        format!("axs pair {who}\n{}", self.keys)
+        format!("access pair {who}\n{}", self.keys)
     }
 
     fn of(&self, who: &str) -> String {
@@ -183,8 +183,8 @@ mod tests {
     fn proofs() {
         let (host, client) = (PublicKey::from_bytes([1; 32]), PublicKey::from_bytes([2; 32]));
         let p = Proof::new("ABCD2345", &[7; 32], &host, &client).unwrap();
-        assert_eq!(p.of("client"), "pKRT6aiWW7zJxmFDeZf95YOKwbuT2xVuWdT0kWqYitI");
-        assert_eq!(p.of("host"), "Uf3aux9NgLpxuR6EflE8Nl9O6S2o7aXUSuoEUWs2oio");
+        assert_eq!(p.of("client"), "YMHsIK4y5JaUY0rlB-mG_tqRWP9wZMCm459tprW3qMg");
+        assert_eq!(p.of("host"), "NbLb2hLlE-bzfzmlMlOBPVExVENUvVINT2MSsK_tgdU");
         assert!(p.check("host", &p.of("host")));
         assert!(!p.check("host", &p.of("client")) && !p.check("host", "") && !p.check("host", "?"));
     }

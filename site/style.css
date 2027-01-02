@@ -126,3 +126,16 @@ footer { padding-block: 2.5rem 3.5rem; }
 .doc blockquote { margin: 1.6rem 0; padding: 1rem 1.2rem; background: var(--land); color: var(--on-land); border-radius: 4px; }
 .doc blockquote p { margin: 0; }
 .doc img { max-width: 100%; height: auto; border-radius: 4px; }
+
+#installer { margin-block: 1.6rem; display: flex; flex-wrap: wrap; gap: .65rem 1rem; align-items: center; }
+#installer select, #installer button { font: inherit; max-width: 100%; min-height: 2.9rem; border-radius: 4px; cursor: pointer; padding: .35rem .7rem; }
+#installer select { border: 1px solid var(--ink); background: var(--water); color: var(--ink); }
+#installer button { background: var(--live); color: var(--on-live); border: 1px solid var(--live); font-weight: bold; }
+#installer > code { flex: 1 0 100%; min-width: 0; padding: 1.1rem; border-radius: 4px; color: var(--t-fg); background: var(--t-bg); }
+#installer code { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; font-size: 1rem; }
+#installer dl { width: 100%; }
+#installer [role=status] { font-size: 1rem; }
+#installer [role=status]:empty { display: none; }
+@media (max-width: 40rem) {
+  #installer label, #installer select { flex-basis: 100%; }
+}

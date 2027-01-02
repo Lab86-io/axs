@@ -158,16 +158,10 @@ func (s systemd) unitDir() string {
 	return filepath.Join(dir, "systemd/user")
 }
 
-// A second unit on upgrade would compete with the installed one for the port.
-func (s systemd) name() string {
-	if _, err := os.Stat(filepath.Join(s.unitDir(), "axs.service")); err == nil {
-		return "axs"
-	}
-	return "access"
-}
+const systemdUnit = "access.service"
 
 func (s systemd) path() string {
-	return filepath.Join(s.unitDir(), s.name()+".service")
+	return filepath.Join(s.unitDir(), systemdUnit)
 }
 
 // systemdQuote also doubles % and $, which systemd expands inside quotes.
@@ -208,10 +202,10 @@ func (s systemd) install(exe, listen string, policy servePolicy) error {
 	if err := sh("systemctl", s.ctl("daemon-reload")...); err != nil {
 		return err
 	}
-	if err := sh("systemctl", s.ctl("enable", s.name())...); err != nil {
+	if err := sh("systemctl", s.ctl("enable", systemdUnit)...); err != nil {
 		return err
 	}
-	if err := sh("systemctl", s.ctl("restart", s.name())...); err != nil {
+	if err := sh("systemctl", s.ctl("restart", systemdUnit)...); err != nil {
 		return err
 	}
 	if u, err := user.Current(); err == nil && s.user {
@@ -226,7 +220,7 @@ func (s systemd) uninstall() error {
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
 		return stopRunning()
 	}
-	err := sh("systemctl", s.ctl("disable", "--now", s.name())...)
+	err := sh("systemctl", s.ctl("disable", "--now", systemdUnit)...)
 	if e := os.Remove(s.path()); e != nil {
 		return e
 	}
@@ -242,7 +236,7 @@ func (s systemd) status() error {
 		}
 		return errors.New("not running")
 	}
-	return show("systemctl", s.ctl("--no-pager", "status", s.name())...)
+	return show("systemctl", s.ctl("--no-pager", "status", systemdUnit)...)
 }
 
 type launchd struct{}
@@ -250,10 +244,6 @@ type launchd struct{}
 func label() string {
 	if l := os.Getenv("ACCESS_SERVICE_LABEL"); l != "" {
 		return l
-	}
-	h, _ := os.UserHomeDir()
-	if _, err := os.Stat(filepath.Join(h, "Library/LaunchAgents/dev.axs.server.plist")); err == nil {
-		return "dev.axs.server"
 	}
 	return "dev.access.server"
 }
@@ -343,12 +333,7 @@ func (l launchd) status() error {
 
 type schtasks struct{}
 
-func taskName() string {
-	if exec.Command("schtasks", "/Query", "/TN", "AXS").Run() == nil {
-		return "AXS"
-	}
-	return "Access"
-}
+const taskName = "Access"
 
 func taskCommand(exe, listen string, policy servePolicy) string {
 	return fmt.Sprintf(`"%s" serve --background %s`, exe, strings.Join(append(policy.args(), "--listen", listen), " "))
@@ -358,9 +343,9 @@ func (schtasks) install(exe, listen string, policy servePolicy) error {
 	if strings.ContainsAny(exe+listen, `"`) {
 		return errors.New("the program path contains a quote")
 	}
-	sh("schtasks", "/End", "/TN", taskName())
+	sh("schtasks", "/End", "/TN", taskName)
 	run := taskCommand(exe, listen, policy)
-	if err := sh("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", taskName(), "/RL", "LIMITED", "/TR", run); err != nil {
+	if err := sh("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", taskName, "/RL", "LIMITED", "/TR", run); err != nil {
 		return err
 	}
 	if err := stopRunning(); err != nil {
@@ -370,14 +355,14 @@ func (schtasks) install(exe, listen string, policy servePolicy) error {
 }
 
 func (schtasks) uninstall() error {
-	if err := sh("schtasks", "/Delete", "/F", "/TN", taskName()); err != nil {
+	if err := sh("schtasks", "/Delete", "/F", "/TN", taskName); err != nil {
 		return err
 	}
 	return stopRunning()
 }
 
 func (schtasks) status() error {
-	if err := show("schtasks", "/Query", "/TN", taskName()); err != nil {
+	if err := show("schtasks", "/Query", "/TN", taskName); err != nil {
 		return err
 	}
 	fmt.Println("listening:", listening(runningAt()))

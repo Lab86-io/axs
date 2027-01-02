@@ -35,7 +35,7 @@ pub(crate) async fn dial_quic(
     let tls = QuicClientConfig::try_from(tls).map_err(|e| Fault::Final(Error::refuse("internal", e.to_string())))?;
     let mut conf = quinn::ClientConfig::new(Arc::new(tls));
     conf.transport_config(Arc::new(transport(idle)));
-    let mut dialling = endpoint.connect_with(conf, *to, "axs").map_err(|e| lost(&e))?;
+    let mut dialling = endpoint.connect_with(conf, *to, "access").map_err(|e| lost(&e))?;
     if early {
         match dialling.into_0rtt() {
             Ok((conn, answered)) => {

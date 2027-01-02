@@ -18,6 +18,7 @@ import (
 
 var files = []struct{ from, to, title string }{
 	{"README.md", "readme.html", "Access manual"},
+	{"INSTALL.md", "install.html", "Install Access"},
 	{"rust/README.md", "rust.html", "Access Rust client"},
 	{"cmd/access/skill.md", "agents.html", "Access agent guide"},
 	{"SPEC.md", "spec.html", "Access/0 specification"},
@@ -38,6 +39,7 @@ func main() {
 		}
 		for _, l := range files {
 			s = strings.ReplaceAll(s, "("+up+l.from+")", "("+up+l.to+")")
+			s = strings.ReplaceAll(s, "("+up+l.from+"#", "("+up+l.to+"#")
 		}
 		s = strings.NewReplacer("(rust)", "(rust.html)", "(conformance)", "(conformance/README.html)", "(site/", "(").Replace(s)
 		var b bytes.Buffer

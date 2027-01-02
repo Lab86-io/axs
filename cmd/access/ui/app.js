@@ -5,7 +5,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 let token = location.hash.slice(1)
 if (token.startsWith('keep.')) localStorage.setItem('access', token = token.slice(5))
 else if (token) { sessionStorage.setItem('access', token); history.replaceState(null, '', '/') }
-else token = sessionStorage.getItem('access') || localStorage.getItem('access') || sessionStorage.getItem('axs') || localStorage.getItem('axs') || ''
+else token = sessionStorage.getItem('access') || localStorage.getItem('access') || ''
 
 class Refused extends Error { constructor(e) { super(e.message); this.code = e.code } }
 

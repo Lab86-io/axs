@@ -261,13 +261,13 @@ impl ServerCertVerifier for Pin {
 /// nothing, so it is the same few fields every time.
 fn self_signed(pair: &Ed25519KeyPair, public: &[u8; 32]) -> Vec<u8> {
     const ED25519: &[u8] = &[0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70];
-    const NAME: &[u8] = b"\x30\x0e\x31\x0c\x30\x0a\x06\x03\x55\x04\x03\x0c\x03axs"; // CN=axs
+    const NAME: &[u8] = b"\x30\x11\x31\x0f\x30\x0d\x06\x03\x55\x04\x03\x0c\x06access"; // CN=access
     const DATES: &[u8] = b"\x30\x20\x17\x0d200101000000Z\x18\x0f21200101000000Z";
     const HEAD: &[u8] = &[0xa0, 0x03, 0x02, 0x01, 0x02, 0x02, 0x01, 0x01]; // version 3, serial 1
     let sequence = |parts: &[&[u8]]| {
         let body = parts.concat();
         let n = body.len();
-        let head = if n < 128 { vec![0x30, n as u8] } else { vec![0x30, 0x81, n as u8] }; // all of it is 204 bytes
+        let head = if n < 128 { vec![0x30, n as u8] } else { vec![0x30, 0x81, n as u8] };
         [head, body].concat()
     };
     let signed = sequence(&[HEAD, ED25519, NAME, DATES, NAME, SPKI, public]);
@@ -324,11 +324,7 @@ impl FromStr for Address {
     type Err = Error;
     fn from_str(s: &str) -> Result<Address, Error> {
         let shape = || Error::refuse("bad_request", "an address looks like access://KEY@host:port");
-        let (key, at) = s
-            .strip_prefix("access://")
-            .or_else(|| s.strip_prefix("axs://"))
-            .and_then(|s| s.split_once('@'))
-            .ok_or_else(shape)?;
+        let (key, at) = s.strip_prefix("access://").and_then(|s| s.split_once('@')).ok_or_else(shape)?;
         let at = at.split(['/', '?', '#']).next().unwrap_or(at);
         Address::new(format!("{KEY_PREFIX}{key}").parse()?, at)
     }
@@ -368,21 +364,14 @@ pub struct SavedHost {
 pub struct Home(PathBuf);
 
 impl Home {
-    /// The folder that the `access` command uses: `$ACCESS_HOME`, legacy `$AXS_HOME`, an existing `~/.axs` or `~/.access`.
+    /// The folder that the `access` command uses: `$ACCESS_HOME`, or `~/.access`.
     pub fn user() -> Result<Home, Error> {
-        if let Some(h) =
-            std::env::var_os("ACCESS_HOME").or_else(|| std::env::var_os("AXS_HOME")).filter(|h| !h.is_empty())
-        {
+        if let Some(h) = std::env::var_os("ACCESS_HOME").filter(|h| !h.is_empty()) {
             return Ok(Home(h.into()));
         }
         let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
         let home = home.ok_or_else(|| Error::refuse("bad_identity", "this user has no home folder"))?;
-        let old = home.join(".axs");
-        if matches!(old.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-            Ok(Home(home.join(".access")))
-        } else {
-            Ok(Home(old))
-        }
+        Ok(Home(home.join(".access")))
     }
 
     /// Uses another folder.
@@ -427,7 +416,7 @@ impl Home {
 
     /// Finds a host by its saved name or its `access://` address.
     pub fn host(&self, name: &str) -> Result<SavedHost, Error> {
-        if name.starts_with("access://") || name.starts_with("axs://") {
+        if name.starts_with("access://") {
             return Ok(SavedHost { address: name.parse()?, via: Vec::new() });
         }
         let found = self.hosts()?.remove(name);
@@ -524,7 +513,7 @@ mod tests {
         assert!(home.hosts().unwrap().is_empty());
         assert!(home.host("robot").unwrap_err().is("unknown_host"));
         let json = format!(
-            r#"{{"old":"axs://{KEY}@old:1", "robot":{{"addr":"access://{KEY}@robot:2","ssh":["robot"],"trust":true}},
+            r#"{{"old":"access://{KEY}@old:1", "robot":{{"addr":"access://{KEY}@robot:2","ssh":["robot"],"trust":true}},
                 "far":{{"addr":"access://{KEY}@far:3","via":["ssh","far","access","pipe"]}}, "broken":{{"addr":"?"}}, "later":7}}"#
         );
         std::fs::write(dir.path().join("hosts.json"), json).unwrap();

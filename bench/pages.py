@@ -15,13 +15,11 @@ def host(binary):
     with tempfile.TemporaryDirectory() as home:
         def env(name):
             return dict(os.environ, HOME=home, ACCESS_HOME=str(Path(home) / name),
-                        ACCESS_RELAY="off", ACCESS_AGENT="", ACCESS_GRANT="",
-                        AXS_HOME=str(Path(home) / name), AXS_RELAY="off", AXS_AGENT="", AXS_GRANT="")
+                        ACCESS_RELAY="off", ACCESS_AGENT="", ACCESS_GRANT="")
 
         def cli(name, *args):
             return subprocess.check_output([binary, *args], env=env(name), text=True, timeout=10).strip()
 
-        legacy = cli("client", "version").startswith("axs/")
         cli("host", "authorize", cli("client", "id"), "--ttl", "10m")
         with subprocess.Popen([binary, "serve", "--quiet", "--listen", "127.0.0.1:0"],
                               env=env("host"), stdout=subprocess.PIPE, text=True) as server:
@@ -30,8 +28,6 @@ def host(binary):
                 with subprocess.Popen([binary, "mcp"], env=env("client"), stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, text=True) as mcp:
                     def call(name, args):
-                        if legacy:
-                            name = name.replace("access_", "axs_", 1)
                         request = dict(jsonrpc="2.0", id=1, method="tools/call",
                                        params=dict(name=name, arguments=dict(host="trial", **args)))
                         print(json.dumps(request), file=mcp.stdin, flush=True)

@@ -10,43 +10,50 @@ This is a recording of both programs on one emulated link: about 120 ms there an
 
 > **This is a prototype, and nobody outside the project has audited it.** The encryption is standard TLS 1.3 and QUIC, but everything around it is new. Keep ssh next to it, and do not use it yet for machines that matter most.
 
-## Moving from axs
+## What survives a disconnect?
 
-Starting with [v0.6.0](https://github.com/Lab86-io/access/releases/tag/v0.6.0), axs is called Access. The v0.5.2 assets retain the original name. To try Access alongside an installed copy, run `go build -o ./bin/access ./cmd/access` and `./bin/access version`.
+Say an agent starts a build on a workstation. The laptop loses Wi-Fi before it receives the result.
 
-- The executable is `access`. The Rust package is `access-client`, imported as `access_client`. Update MCP configuration to run `access mcp` and refresh the tools list. The new tool prefix is `access_`. Cached `axs_*` calls still work.
-- Access reads `ACCESS_HOME`, then legacy `AXS_HOME`. With neither configured, both clients reuse an existing `~/.axs` for keys, saved hosts and state. Fresh installations use `~/.access`. Keep the original directory in place and keep any custom service environment. New addresses use `access://`. Existing `axs://` pins and version 0 protocol identifiers stay valid.
-- Existing service names are reused during service management. Keep the old binary available for legacy service definitions, SSH aliases and saved transports until those references have been updated. Check jobs and open terminals before restarting anything.
-- To try a separate identity without changing existing access, set `ACCESS_HOME` to a new private directory. Run `access skill --install` after installing the new CLI. It preserves custom edits. Old skill directories can be retired once the old client is no longer used.
+- **The build stays on the workstation.** Use the original request ID to find its job and exit status. You can check whether a command ran before deciding to retry.
+- **A second laptop can follow the work.** Share one job with an authorized reader in advance. The reader can see its status and output until the grant expires or you revoke it.
+- **A new job can go somewhere else.** Check CPU load, memory pressure and job slots on several machines with `access capacity`. You choose where to run the next command.
+
+A worker that freezes cannot hand off a running process. Recovery depends on the worker staying up. [Try a handoff](#recover-on-a-second-machine) or [read the agent guide](cmd/access/skill.md).
 
 ## Install
 
-| | |
+Choose an installer for the machine you are using. Each includes the CLI, server and MCP bridge.
+
+| Platform | Command |
 |---|---|
-| Homebrew, on macOS and Linux | `brew install lab86-io/tap/access` |
-| Any Linux or Mac, without root | `curl -fsSL https://github.com/Lab86-io/access/releases/latest/download/install.sh \| sh` |
-| Windows, in PowerShell | `irm https://github.com/Lab86-io/access/releases/latest/download/install.ps1 \| iex` |
-| Scoop | `scoop install https://lab86-io.github.io/access/scoop/access.json` |
-| mise | `mise use -g github:Lab86-io/access` |
-| Nix | `nix profile install github:Lab86-io/access` |
-| Go | `go install github.com/Lab86-io/access/cmd/access@latest` |
-| Docker | `docker run --rm -it -v ~/.access:/root/.access ghcr.io/lab86-io/access find` |
+| macOS or Linux with Homebrew | `brew install lab86-io/tap/access` |
+| Linux or macOS without root | `curl -fsSL https://github.com/Lab86-io/access/releases/latest/download/install.sh \| sh` |
+| Windows PowerShell | `irm https://github.com/Lab86-io/access/releases/latest/download/install.ps1 \| iex` |
+| Windows with Scoop | `scoop install https://lab86-io.github.io/access/scoop/access.json` |
+| Node.js | `npm install -g https://github.com/Lab86-io/access/releases/latest/download/access-shell.tgz` |
+| Python with uv | `uv tool install --no-index --find-links https://lab86-io.github.io/access/wheels/ access-shell` |
 
-Debian and Ubuntu:
+**Debian and Ubuntu** with APT 2.4 or later
 
 ```sh
-sudo curl -fsSLo /etc/apt/sources.list.d/access.sources https://lab86-io.github.io/access/apt/access.sources
-sudo apt update && sudo apt install access
+curl -fsSL https://lab86-io.github.io/access/apt/access.sources -o access.sources &&
+  sudo install -m 0644 access.sources /etc/apt/sources.list.d/access.sources &&
+  sudo apt update && sudo apt install access
 ```
 
-Fedora, RHEL and their relatives (on openSUSE, the folder is `/etc/zypp/repos.d` and the command is `zypper`):
+**Fedora and RHEL**
 
 ```sh
-sudo curl -fsSLo /etc/yum.repos.d/access.repo https://lab86-io.github.io/access/rpm/access.repo
-sudo dnf install access
+curl -fsSL https://lab86-io.github.io/access/rpm/access.repo -o access.repo &&
+  sudo install -m 0644 access.repo /etc/yum.repos.d/access.repo &&
+  sudo dnf install access
 ```
 
-[The latest release](https://github.com/Lab86-io/access/releases/latest) also has packages for Alpine and Arch and the bare programs. `gh attestation verify FILE --repo Lab86-io/access` proves that a file was built from this source.
+Run `access version` to check the installation. Use `access skill --install` to teach local agents the commands, or configure `access mcp` as a stdio server.
+
+[All installation methods](INSTALL.md) · [Portable downloads](https://github.com/Lab86-io/access/releases/latest) · [Rust library](rust/README.md)
+
+**Upgrading to 0.7.0** requires a coordinated update of clients, workers and relays. Finish running jobs first and keep an independent way to sign in. [Read the upgrade notes](INSTALL.md#upgrading).
 
 ## Connect two machines
 
@@ -321,10 +328,10 @@ One command cannot take less than one round trip, and access needs exactly one.
 
 ## Limits
 
-- **A replacement for mosh's ideas.** Mosh showed in 2012 how to sync a screen and predict typing. It also uses less data. access adds scrollback, images, commands, files, port forwarding, TCP when UDP is blocked, and Windows.
-- **Compatible with ssh.** There is no agent forwarding and no `authorized_keys`. Each server runs as one user.
-- **A VPN.** access connects straight to the machine, encrypted, and needs no tunnel for that. Tailscale joins whole networks. access reaches one machine at a time, and the two work well together.
-- **Finished.** The tests run on real Windows, but nobody has used the Windows version for daily work yet.
+- Access runs under one user account per server. It has its own protocol, host pins and permissions. It does not read `authorized_keys` or forward SSH agents.
+- Terminal state and running processes depend on the worker. A reboot or server restart ends open terminals, active work and temporary observation grants.
+- Access connects to individual hosts. Tailscale can provide a private network between them.
+- Windows builds run in CI. Daily interactive use on Windows has had less testing.
 
 ## Develop
 
@@ -332,7 +339,7 @@ One command cannot take less than one round trip, and access needs exactly one.
 go test ./...
 python3 conformance/decode.py     # a second decoder, checked against test vectors
 cargo test --manifest-path rust/Cargo.toml
-scripts/build.sh 0.6.0            # all six builds in dist/
+scripts/build.sh 0.7.0            # all six builds in dist/
 ```
 
 Access is written in Go. [access-client](rust/README.md) is a client library for Rust programs.

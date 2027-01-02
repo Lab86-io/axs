@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 
 use crate::error::{Error, Fault, bad};
 
-pub(crate) const ALPN: &[u8] = b"axs/0";
+pub(crate) const ALPN: &[u8] = b"access/0";
 pub(crate) const DEFAULT_PORT: u16 = 7422;
 pub(crate) const MAX_FRAME: usize = 1 << 20;
 /// Bytes put into one frame when sending more than that.
@@ -103,7 +103,7 @@ pub(crate) fn bad_id() -> Error {
 
 /// The job that a request starts, known before the host answers.
 pub(crate) fn job_id(key: &str, id: &str) -> String {
-    let h = sha256(format!("axs-job-v0\0{key}\0{id}").as_bytes());
+    let h = sha256(format!("access-job-v0\0{key}\0{id}").as_bytes());
     format!("j{}", &h[..20])
 }
 
@@ -161,8 +161,8 @@ mod tests {
 
     #[test]
     fn jobs_have_the_id_the_host_gives_them() {
-        // printf 'axs-job-v0\0ed25519:abc\0id' | shasum -a 256
-        assert_eq!(job_id("ed25519:abc", "id"), "j7b35c26473070da4c609");
+        // printf 'access-job-v0\0ed25519:abc\0id' | shasum -a 256
+        assert_eq!(job_id("ed25519:abc", "id"), "j67682f3a063d32241beb");
         assert!(valid_id(&new_id()) && !valid_id("short") && !valid_id("with space 123456"));
     }
 }

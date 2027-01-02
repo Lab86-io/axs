@@ -66,7 +66,7 @@ func NewPairing(code string, cs tls.ConnectionState, host, client string) (*Pair
 	if !cs.HandshakeComplete || code == "" {
 		return nil, errors.New("not ready to pair")
 	}
-	salt, err := cs.ExportKeyingMaterial("EXPORTER-axs-pair", nil, 32)
+	salt, err := cs.ExportKeyingMaterial("EXPORTER-access-pair", nil, 32)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func NewPairing(code string, cs tls.ConnectionState, host, client string) (*Pair
 // Proof returns what one side sends, where who is "host" or "client".
 func (p *Pairing) Proof(who string) string {
 	m := hmac.New(sha256.New, p.key)
-	m.Write([]byte("axs pair " + who + "\n" + p.host + "\n" + p.client))
+	m.Write([]byte("access pair " + who + "\n" + p.host + "\n" + p.client))
 	return b64.EncodeToString(m.Sum(nil))
 }
 

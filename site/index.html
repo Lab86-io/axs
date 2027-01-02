@@ -14,7 +14,7 @@
 
 <header class="bar">
   <a class="mark" href="#top">Access</a>
-  <nav><a href="#measured">Measurements</a> <a href="#agents">Agents</a> <a href="spec.html">Specification</a> <a href="readme.html">Manual</a></nav>
+  <nav><a href="#install">Install</a> <a href="#measured">Measurements</a> <a href="#agents">Agents</a> <a href="spec.html">Specification</a> <a href="readme.html">Manual</a></nav>
 </header>
 
 <main id="top">
@@ -40,16 +40,34 @@
 </section>
 
 <section class="get" id="install">
-  <h2>Install it, then introduce two machines</h2>
+  <h2>Install Access</h2>
+  <p>One program for the client, the worker and the MCP server. Choose how to install it, then run <code>access version</code>.</p>
+  <div id="installer">
+    <dl>
+      <dt>macOS or Linux · Homebrew</dt><dd><code>brew install lab86-io/tap/access</code></dd>
+      <dt>Debian or Ubuntu · APT</dt><dd><code>curl -fsSL https://lab86-io.github.io/access/apt/access.sources -o access.sources &amp;&amp;
+  sudo install -m 0644 access.sources /etc/apt/sources.list.d/access.sources &amp;&amp;
+  sudo apt update &amp;&amp; sudo apt install access</code></dd>
+      <dt>Fedora or RHEL · DNF</dt><dd><code>curl -fsSL https://lab86-io.github.io/access/rpm/access.repo -o access.repo &amp;&amp;
+  sudo install -m 0644 access.repo /etc/yum.repos.d/access.repo &amp;&amp;
+  sudo dnf install access</code></dd>
+      <dt>Linux or macOS · No root</dt><dd><code>curl -fsSL https://github.com/Lab86-io/access/releases/latest/download/install.sh | sh</code></dd>
+      <dt>Windows · PowerShell</dt><dd><code>irm https://github.com/Lab86-io/access/releases/latest/download/install.ps1 | iex</code></dd>
+      <dt>Windows · Scoop</dt><dd><code>scoop install https://lab86-io.github.io/access/scoop/access.json</code></dd>
+      <dt>Node.js · npm</dt><dd><code>npm install -g https://github.com/Lab86-io/access/releases/latest/download/access-shell.tgz</code></dd>
+      <dt>Python · uv</dt><dd><code>uv tool install --no-index --find-links https://lab86-io.github.io/access/wheels/ access-shell</code></dd>
+      <dt>Nix</dt><dd><code>nix profile install github:Lab86-io/access</code></dd>
+      <dt>Go</dt><dd><code>go install github.com/Lab86-io/access/cmd/access@latest</code></dd>
+    </dl>
+  </div>
+  <p><a href="install.html">All installers and upgrade notes</a> · <a href="https://github.com/Lab86-io/access/releases/latest">Portable downloads</a> · <a href="agents.html">Agent guide</a></p>
+  <h3>Connect two machines</h3>
   <dl>
-    <dt>Homebrew</dt><dd><code>brew install lab86-io/tap/access</code></dd>
-    <dt>Any Linux or Mac</dt><dd><code>curl -fsSL https://github.com/Lab86-io/access/releases/latest/download/install.sh | sh</code></dd>
-    <dt>Windows</dt><dd><code>irm https://github.com/Lab86-io/access/releases/latest/download/install.ps1 | iex</code></dd>
-    <dt>On the machine to reach</dt><dd><code>access pair</code></dd>
-    <dt>Here, with the code it shows</dt><dd><code>access pair K7QM-2XPD</code></dd>
-    <dt>Open a terminal</dt><dd><code>access robot</code></dd>
+    <dt>On the worker</dt><dd><code>access pair</code></dd>
+    <dt>On your laptop, use the code shown</dt><dd><code>access pair CODE</code></dd>
+    <dt>Open a terminal with the saved name</dt><dd><code>access robot</code></dd>
   </dl>
-  <p>There is also a package for <a href="readme.html#install">apt, dnf, Scoop, mise, Nix, Go and Docker</a>. No root, no certificates, no configuration file, and no keys to copy. If ssh already works, <code>access you@robot</code> offers to do both sides at once. With Tailscale, <code>access service install --tailnet</code> on each machine is enough.</p>
+  <p>Already have an SSH login? <code>access up you@robot</code> installs the worker and connects both machines.</p>
 </section>
 
 <section class="when">

@@ -57,8 +57,7 @@ func TestAgentRecovery(t *testing.T) {
 	a, b := newMachine(t), newMachine(t)
 	host := a.letIn(b, a.serve(), "there")
 	m := b.bridge()
-	// Old clients may still have the previous names in their tool cache.
-	if got := agentReply(t, m, "axs_info", obj{"host": host}, ""); got["version"] != wire.Software {
+	if got := agentReply(t, m, "access_info", obj{"host": host}, ""); got["version"] != wire.Software {
 		t.Fatal(got)
 	}
 	const id = "agent-lookup-0001"

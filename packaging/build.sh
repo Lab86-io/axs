@@ -20,6 +20,19 @@ for ARCH in amd64 arm64; do
     go run "$nfpm" package -f packaging/nfpm.yaml -p $p -t "dist/access-linux-$ARCH.$ext"
   done
 done
-python3 packaging/packages.py "$VERSION"
+python3 -B packaging/packages.py "$VERSION"
+# Package the native programs as data so Chocolatey only creates one shim.
+mkdir -p dist/chocolatey
+for cpu in amd64 arm64; do cp "dist/access-windows-$cpu.exe" "dist/chocolatey/$cpu.bin"; done
+cp LICENSE dist/chocolatey/LICENSE.txt
+dotnet pack packaging/chocolatey/access.nuspec --version "$VERSION" -o "$PWD/dist"
 cd dist
-if command -v sha256sum >/dev/null; then sha256sum access-*; else shasum -a 256 access-*; fi > SHA256SUMS
+# Release downloads are flat. Include installers, manifests and Python wheels.
+(
+  if command -v sha256sum >/dev/null; then hash() { sha256sum "$@"; }
+  else hash() { shasum -a 256 "$@"; }; fi
+  hash access-*
+  if [ -f install.sh ]; then hash install.sh install.ps1; fi
+  (cd wheels && hash *.whl)
+  (cd homebrew && hash access.rb)
+) > SHA256SUMS

@@ -165,7 +165,7 @@ func (s *Server) tidy(ctx context.Context) {
 // resetKey differs for each port. With one key for two of them, anybody could
 // have one port write a reset for a connection on the other.
 func (s *Server) resetKey(port string) *quic.StatelessResetKey {
-	k := quic.StatelessResetKey(sha256.Sum256(append([]byte("axs-reset-v0\x00"+port), s.id.Priv.Seed()...)))
+	k := quic.StatelessResetKey(sha256.Sum256(append([]byte("access-reset-v0\x00"+port), s.id.Priv.Seed()...)))
 	return &k
 }
 

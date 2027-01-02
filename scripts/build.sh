@@ -24,7 +24,7 @@ fi
 # The website, ready to be served from any folder.
 scripts/site.sh dist/site
 if [ -n "$url" ]; then
-  for f in index.html readme.html; do sed "s|https://github.com/Lab86-io/access/releases/latest/download|$url|g" "dist/site/$f" > dist/tmp && cat dist/tmp > "dist/site/$f"; done
+  for f in index.html readme.html install.html; do sed "s|https://github.com/Lab86-io/access/releases/latest/download|$url|g" "dist/site/$f" > dist/tmp && cat dist/tmp > "dist/site/$f"; done
   rm dist/tmp
 fi
 cd dist

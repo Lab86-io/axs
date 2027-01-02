@@ -12,8 +12,8 @@ use crate::error::Error;
 use crate::ident::PublicKey;
 use crate::wire;
 
-const ASK: &[u8] = b"\x00axs who 0\n";
-const ANSWER: &[u8] = b"\x01axs who 0\n";
+const ASK: &[u8] = b"\x00access who 0\n";
+const ANSWER: &[u8] = b"\x01access who 0\n";
 /// An answer is never longer than the question, so that nobody can use hosts to
 /// flood someone else.
 const SIZE: usize = 512;
@@ -34,7 +34,7 @@ pub struct Found {
     /// The key that it claims to have.
     #[serde(deserialize_with = "key")]
     pub key: PublicKey,
-    /// Its software, such as `access/0.5.0`.
+    /// Its software, such as `access/0.7.0`.
     #[serde(default, deserialize_with = "safe")]
     pub software: String,
     /// Whether it waits for a pairing code now. See [`pair`](crate::pair).
@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn answers() {
         let key = crate::Identity::generate().unwrap().public_key();
-        let answer = |nonce: &str, json: &str| [b"\x01axs who 0\n", nonce.as_bytes(), json.as_bytes()].concat();
+        let answer = |nonce: &str, json: &str| [b"\x01access who 0\n", nonce.as_bytes(), json.as_bytes()].concat();
         let json = format!(r#"{{"name":"ro\u001bbot","key":"{key}","software":"access/9","pairing":true,"new":1}}"#);
         let expect = answer("12345678", "");
         let f = read(&answer("12345678", &json), &expect, nowhere()).unwrap();

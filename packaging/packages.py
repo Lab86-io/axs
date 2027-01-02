@@ -3,7 +3,7 @@
 
     packaging/packages.py VERSION
 
-It writes dist/npm, dist/wheels and dist/homebrew.
+It writes registry packages, portable downloads and installation manifests.
 """
 import base64
 import hashlib
@@ -12,6 +12,8 @@ import pathlib
 import shutil
 import sys
 import zipfile
+
+import downloads
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
@@ -153,3 +155,9 @@ end
 
 for make in [npm, wheels, homebrew]:
     make()
+
+
+programs = [program(s) for s in SYSTEMS]
+downloads.node(DIST, programs)
+downloads.portable(DIST, programs, [ROOT / "LICENSE", ROOT / "README.md", ROOT / "INSTALL.md", ROOT / "cmd/access/skill.md"])
+downloads.winget(DIST, VERSION, FILES, {p.name: sha(p.read_bytes()) for p in programs if p.suffix == ".exe"})

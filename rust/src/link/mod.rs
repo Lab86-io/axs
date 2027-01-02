@@ -23,7 +23,7 @@ pub(crate) use quic::dial_quic;
 
 /// Bytes of screen frames that one terminal may have on their way to it.
 const MAX_INBOX: usize = 48 << 20;
-const EXPORTER: &[u8] = b"EXPORTER-axs-pair";
+const EXPORTER: &[u8] = b"EXPORTER-access-pair";
 
 /// A panic in one task must not take the rest down with it.
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

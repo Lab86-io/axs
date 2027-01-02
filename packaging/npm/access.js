@@ -2,13 +2,18 @@
 // Starts the access program for this system, which npm installed next to this package.
 'use strict';
 const { spawn } = require('child_process');
+const { existsSync } = require('fs');
+const { join } = require('path');
 
 const system = { darwin: 'darwin', linux: 'linux', win32: 'windows' }[process.platform];
 const chip = { arm64: 'arm64', x64: 'amd64' }[process.arch];
 const name = `access-shell-${system}-${chip}`;
-let program;
+// The GitHub release tarball includes the programs. Registry installs
+// use one platform-specific optional dependency.
+const suffix = system === 'windows' ? '.exe' : '';
+let program = join(__dirname, 'bin', `access-${system}-${chip}${suffix}`);
 try {
-  program = require.resolve(`${name}/bin/access${system === 'windows' ? '.exe' : ''}`);
+  if (!existsSync(program)) program = require.resolve(`${name}/bin/access${suffix}`);
 } catch {
   console.error(system && chip
     ? `access: the package ${name} is missing. Install access-shell again, with optional dependencies.`

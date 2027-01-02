@@ -31,11 +31,12 @@ jobs:
           test -n "$PACKAGES_KEY"
           version=$(gh release view --json tagName --jq .tagName)
           mkdir -p files dist
-          gh release download "$version" -D files -p '*.deb' -p '*.rpm' -p '*.exe' -p SHA256SUMS
+          gh release download "$version" -D files -p '*.deb' -p '*.rpm' -p '*.exe' -p '*.whl' -p SHA256SUMS
           (cd files && sha256sum --check --ignore-missing SHA256SUMS)
           scripts/site.sh dist/site
           packaging/repos.sh files dist/site https://lab86-io.github.io/access
-          mkdir -p dist/site/scoop
+          mkdir -p dist/site/scoop dist/site/wheels
+          python3 packaging/wheels.py "${version#v}" files > dist/site/wheels/index.html
           python3 packaging/scoop.py "${version#v}" files > dist/site/scoop/access.json
         env:
           GH_TOKEN: ${{ github.token }}

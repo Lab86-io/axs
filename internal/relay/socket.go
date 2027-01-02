@@ -555,9 +555,9 @@ func (e *end) knock(kind byte, host bool, nonce []byte) []byte {
 	b = append(append(b, kind), nonce...)
 	m := hmac.New(sha256.New, e.secret)
 	if host {
-		m.Write([]byte("axs knock host\n"))
+		m.Write([]byte("access knock host\n"))
 	} else {
-		m.Write([]byte("axs knock client\n"))
+		m.Write([]byte("access knock client\n"))
 	}
 	m.Write(b)
 	return m.Sum(b)[:knockSize]

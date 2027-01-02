@@ -94,7 +94,11 @@ jobs:
         with:
           go-version-file: go.mod
       - run: scripts/build.sh 0.0.1 https://example.com
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
       - run: packaging/build.sh 0.0.1
-      - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends apt-utils createrepo-c rpm gnupg
-      - run: packaging/repos.sh dist dist/site https://example.com && python3 packaging/scoop.py 0.0.1 dist
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends apt-utils createrepo-c rpm gnupg python3-venv
+      - run: packaging/repos.sh dist dist/site "file://$PWD/dist/site"
+      - run: packaging/test.sh
       - run: sudo dpkg -i dist/access-linux-amd64.deb && access version

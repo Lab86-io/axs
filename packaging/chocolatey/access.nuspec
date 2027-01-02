@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>access-shell</id>
+    <version>0.0.0</version>
+    <title>Access</title>
+    <authors>Lab86-io</authors>
+    <projectUrl>https://github.com/Lab86-io/access</projectUrl>
+    <license type="expression">MIT</license>
+    <description>Remote shell for people and agents. Includes the Access client, server and MCP bridge.</description>
+    <readme>README.md</readme>
+    <tags>ssh remote terminal mcp</tags>
+  </metadata>
+  <files>
+    <file src="../../dist/chocolatey/*.bin" target="tools" />
+    <file src="../../dist/chocolatey/LICENSE.txt" target="tools" />
+    <file src="chocolateyinstall.ps1" target="tools" />
+    <file src="../../README.md" target="" />
+  </files>
+</package>
