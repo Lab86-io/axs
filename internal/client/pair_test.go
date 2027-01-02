@@ -21,7 +21,7 @@ func secret(code string) string { s, _ := ident.ParseCode(code); return s }
 func open(t *testing.T, h *host, code string, caps wire.Caps) {
 	t.Helper()
 	p := server.Pairing{Code: secret(code), Expires: time.Now().Add(time.Minute).Unix(), Entry: server.AuthEntry{Caps: caps}}
-	if err := p.Write(h.state); err != nil {
+	if err := p.Open(h.state); err != nil {
 		t.Fatal(err)
 	}
 }

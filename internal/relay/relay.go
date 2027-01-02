@@ -94,6 +94,7 @@ type home struct {
 	key    string
 	leg    *station
 	events func(typ string, v any) error
+	end    func() // ends the request that registered it
 	from   netip.Prefix
 	plate  string
 
@@ -591,9 +592,15 @@ func (r *Relay) serveStream(ctx context.Context, s *station, st link.Stream, pee
 		return true
 	}
 	switch req.Op {
+	case "relay.host", "relay.status", "relay.plate":
+		if !params(&struct{}{}) {
+			return
+		}
+	}
+	switch req.Op {
 	case "relay.host":
 		busy.Store(true)
-		h, full := r.register(peer, from, s, event)
+		h, full := r.register(peer, from, s, event, st.CancelRead)
 		if full {
 			refuse("too_many", "this relay has no room for another machine")
 			return
@@ -703,7 +710,7 @@ func (r *Relay) askedOf(p netip.Prefix, times int64) *bucket {
 	return b
 }
 
-func (r *Relay) register(key string, from netip.Prefix, s *station, events func(string, any) error) (h *home, full bool) {
+func (r *Relay) register(key string, from netip.Prefix, s *station, events func(string, any) error, end func()) (h *home, full bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	old := r.homes[key]
@@ -721,11 +728,15 @@ func (r *Relay) register(key string, from netip.Prefix, s *station, events func(
 			return nil, true
 		}
 	}
-	h = &home{key: key, leg: s, events: events, from: from, strangers: map[*channel]bool{}}
+	h = &home{key: key, leg: s, events: events, end: end, from: from, strangers: map[*channel]bool{}}
 	if old != nil { // it came back before we noticed that it was gone
 		h.plate = old.plate
 		r.evict(old)
-		go old.leg.conn.CloseWithError(1, "replaced")
+		if old.leg == s {
+			old.end()
+		} else {
+			go old.leg.conn.CloseWithError(1, "replaced")
+		}
 	}
 	r.homes[key] = h
 	return h, false
@@ -774,8 +785,11 @@ func (r *Relay) connect(ch uint64, c *channel, key string) *wire.Error {
 		if c.client.on == e.on && c.client.addr() == e.from && (e.tcp == nil || e.tcp == c.client) && time.Since(e.at) < 2*earlyFor {
 			for _, b := range e.ps {
 				c.heard.Add(int64(len(b)))
-				c.up.send(b, h.leg)
-				r.passed.Add(int64(len(b)))
+				if r.total.take(len(b)) && c.up.send(b, h.leg) {
+					r.passed.Add(int64(len(b)))
+				} else {
+					r.dropped.Add(1)
+				}
 			}
 		}
 	}
@@ -833,6 +847,11 @@ func (r *Relay) meet(ch uint64, host string) {
 		r.mu.Unlock()
 		return
 	}
+	if c.home.open >= maxChannels { // others came in while this one waited
+		r.mu.Unlock()
+		c.end()
+		return
+	}
 	c.known = true
 	c.home.open++
 	delete(c.home.strangers, c)
@@ -856,6 +875,10 @@ func (r *Relay) meet(ch uint64, host string) {
 	go c.events("meet", m)
 }
 
+// plateAgain is how long the same plate answers another request. A host that
+// hears nothing over UDP asks over TCP too, and either answer may come first.
+const plateAgain = 10 * time.Second
+
 // newPlate gives a host a short name for the pairing code that it shows. The
 // relay learns nothing else about the code.
 func (r *Relay) newPlate(key string) (string, *wire.Error) {
@@ -871,7 +894,10 @@ func (r *Relay) newPlate(key string) (string, *wire.Error) {
 			delete(r.plates, p)
 		}
 	}
-	if h.plate != "" && r.plates[h.plate].key == key {
+	if x := r.plates[h.plate]; x.key == key {
+		if x.end.Sub(now) > PlateFor-plateAgain {
+			return h.plate, nil
+		}
 		delete(r.plates, h.plate)
 	}
 	for range 100 {

@@ -105,26 +105,28 @@ func (c *Client) routes() []route {
 			return relay.Dial(ctx, c.Relay, c.host.Key, c.tls(true), tickets, tcp)
 		}}
 	}
-	one, two := through("relay", false), through("relay-tcp", true)
-	if c.marked(markRelayTCP) {
-		one, two = two, one
+	relays := []route{through("relay", false), through("relay-tcp", true)}
+	if c.NoTCP {
+		relays = relays[:1]
+	} else if c.marked(markRelayTCP) {
+		slices.Reverse(relays)
 	}
-	if two.after = hedgeAfter; c.NoTCP {
-		two.after = dialLimit
-	}
+	first := relayAfter
 	switch {
 	case len(direct) == 0:
-		return []route{one, two}
+		first = 0
 	case c.marked(markAway):
-		direct[0].after = 2 * hedgeAfter
-		return []route{one, two, direct[0]}
+		first = 0
+		for i := range direct { // both before offlineAfter
+			direct[i].after = 2*hedgeAfter + time.Duration(i)*relayAfter
+		}
+	case c.marked(markHome):
+		first = homeFirst
 	}
-	one.after = relayAfter
-	if c.marked(markHome) {
-		one.after = homeFirst
+	for i := range relays {
+		relays[i].after = first + time.Duration(i)*hedgeAfter
 	}
-	two.after += one.after
-	all := append(direct, one, two)
+	all := append(direct, relays...)
 	slices.SortStableFunc(all, func(a, b route) int { return cmp.Compare(a.after, b.after) })
 	return all
 }
@@ -169,7 +171,12 @@ func (c *Client) goHome(ctx context.Context, conn link.Conn, err error) bool {
 func (c *Client) home() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	conn, err := link.DialQUIC(ctx, c.host.Addr, c.tls(false))
+	quic, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	conn, err := link.DialQUIC(quic, c.host.Addr, c.tls(false))
+	if err != nil && !c.NoTCP {
+		conn, err = link.DialTCP(ctx, c.host.Addr, nil, c.tls(false))
+	}
 	if err != nil {
 		return
 	}

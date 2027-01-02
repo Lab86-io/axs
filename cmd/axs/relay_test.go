@@ -138,7 +138,7 @@ func TestPairFromAnywhere(t *testing.T) {
 		}
 		return m
 	}
-	if m := find(); m.State != ready || m.Where != "relay" {
+	if m := find(); m.State != ready || m.Where != "relay" && m.Where != "direct" {
 		t.Errorf("found %+v", m)
 	}
 	if out := a.must("relay"); !strings.Contains(out, "can be reached from anywhere") {
@@ -368,5 +368,14 @@ func TestWhichMachine(t *testing.T) {
 func TestRelayNameIsPrintable(t *testing.T) {
 	if n := relayName(ident.Address{Addr: "a\u009b31m\x1b[2Jb.example:443"}); strings.ContainsAny(n, "\u009b\x1b") {
 		t.Errorf("%q", n)
+	}
+}
+
+func TestRelayLimitsMakeSense(t *testing.T) {
+	t.Parallel()
+	for _, f := range []string{"--rate", "--total"} {
+		if _, errs, n := newMachine(t).axs("", "relay", "serve", "--listen", "127.0.0.1:0", f, "-1"); n != 255 || !strings.Contains(errs, "0 means no limit") {
+			t.Errorf("%s: %d %s", f, n, errs)
+		}
 	}
 }

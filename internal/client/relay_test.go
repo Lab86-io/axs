@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,5 +251,39 @@ func TestRefusedAtTheRelay(t *testing.T) {
 	t0 := time.Now()
 	if err := info(t, c); err == nil || time.Since(t0) > 2*homeFirst {
 		t.Errorf("%v after %v", err, time.Since(t0))
+	}
+}
+
+func TestRoutes(t *testing.T) {
+	id := newID(t)
+	for _, x := range []struct {
+		name, host string
+		noTCP      bool
+		marks      []string
+		want       string
+	}{
+		{"usual", "h:1", false, nil, "udp relay tcp relay-tcp"},
+		{"no address", "", false, nil, "relay relay-tcp"},
+		{"no address, TCP", "", false, []string{markRelayTCP}, "relay-tcp relay"},
+		{"away", "h:1", false, []string{markAway}, "relay relay-tcp udp tcp"},
+		{"UDP only", "h:1", true, nil, "udp relay"},
+		{"UDP only, no address", "", true, []string{markRelayTCP}, "relay"},
+		{"UDP only, away", "h:1", true, []string{markAway, markRelayTCP}, "relay udp"},
+	} {
+		c := New(id, ident.Address{Key: id.Pub, Addr: x.host}, "")
+		c.Relay, c.NoTCP = ident.Address{Key: id.Pub, Addr: "r:1"}, x.noTCP
+		for _, m := range x.marks {
+			c.mark(m, true)
+		}
+		var got []string
+		for _, r := range c.routes() {
+			got = append(got, r.kind)
+			if slices.Contains(x.marks, markAway) && r.after >= offlineAfter {
+				t.Errorf("%s: %s only starts after %v", x.name, r.kind, r.after)
+			}
+		}
+		if s := strings.Join(got, " "); s != x.want {
+			t.Errorf("%s: %s, want %s", x.name, s, x.want)
+		}
 	}
 }

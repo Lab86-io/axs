@@ -107,6 +107,7 @@ func openShell(ctx context.Context, host, job string, tries []wire.ExecParams) e
 		break
 	}
 	if relay.Route(c.Conn()) != "" {
+		ctx := ctx  // the other one changes below
 		go func() { // it may have a new address at home
 			var i wire.Info
 			if c.Call(ctx, "info", struct{}{}, 0, nil, &i, nil) == nil {

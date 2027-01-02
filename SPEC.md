@@ -449,6 +449,7 @@ The ALPN name is `axs-relay/0`. QUIC and TCP work as in section 2, and requests 
 | `relay.meet` | a host | `{"channel": "…"}` | `result`, and a `meet` event to both ends if a direct way is possible |
 
 - A host proves with its TLS certificate that it has the key that it registers. A second registration of the same key replaces the first.
+- A host may ask for a plate over QUIC and TCP at once. A relay should answer with the same plate if the same host asks again within 10 seconds. After that, a new plate replaces the old one.
 - A client should use a new key for every connection to a relay.
 - Messages are at most 4 KiB. A relay may limit how many requests run at once on a connection, to no fewer than 12.
 - The client chooses the channel number at random. It may send packets right behind the request, without waiting for the answer, and both may be early data. A relay may leave all but the first request waiting until the handshake is complete. The relay should keep packets for an unknown channel for up to a second.

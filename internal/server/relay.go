@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -60,41 +61,58 @@ func WriteRelay(state string, at *ident.Address) error {
 	return rename(tmp, relayPath(state))
 }
 
-// RelayBefore is what ResetRelay needs to bring back the choice of now.
-func RelayBefore(state string) string {
-	switch at, chosen, _ := ReadRelay(state); {
-	case at.Key != "":
-		return at.String()
-	case chosen:
-		return "off"
+// relayBefore is what resetRelay needs to bring back the choice of now.
+func relayBefore(state string) (string, error) {
+	at, chosen, err := ReadRelay(state)
+	for n := 0; err != nil && n < 5; n++ { // Windows locks files that change
+		time.Sleep(20 * time.Millisecond)
+		at, chosen, err = ReadRelay(state)
 	}
-	return "none"
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("%s: %w", relayPath(state), err)
+	case at.Key != "":
+		return at.String(), nil
+	case chosen:
+		return "off", nil
+	}
+	return "none", nil
 }
 
-// ResetRelay goes back to an earlier choice, or to where nobody had made one.
-func ResetRelay(state, before string) {
-	if RelayBefore(state) == before {
-		return
+// resetRelay goes back to an earlier choice, or to where nobody had made one.
+func resetRelay(state, before string) error {
+	if now, err := relayBefore(state); err == nil && now == before {
+		return nil
 	}
-	switch at, err := ident.ParseAddress(before); {
-	case before == "none":
-		os.Remove(relayPath(state))
-	case before == "off":
-		WriteRelay(state, nil)
-	case err == nil:
-		WriteRelay(state, &at)
+	switch before {
+	case "none":
+		if err := os.Remove(relayPath(state)); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	case "off":
+		return WriteRelay(state, nil)
 	}
+	at, err := ident.ParseAddress(before)
+	if err != nil {
+		return err
+	}
+	return WriteRelay(state, &at)
 }
 
 // ChooseRelay is WriteRelay for a choice that outlives a code which is still open.
 func ChooseRelay(state string, at *ident.Address) error {
-	if p := LastPairing(state); p != nil && p.By == "" && p.Before != "" {
-		p.Before = ""
-		if err := p.Write(state); err != nil {
+	return locked(PairPath(state), func() error {
+		if err := WriteRelay(state, at); err != nil {
 			return err
 		}
-	}
-	return WriteRelay(state, at)
+		p := LastPairing(state)
+		if p == nil || p.By != "" || p.Before == "" {
+			return nil
+		}
+		p.Before = ""
+		return p.write(state)
+	})
 }
 
 const relayCheck = time.Second
@@ -107,8 +125,14 @@ func (s *Server) ServeRelay(ctx context.Context) {
 	defer func() { stop() }()
 	var seen, bad time.Time
 	first := true
+	var stuck string
 	for ctx.Err() == nil {
-		cleanUp(s.state)
+		if err := cleanUp(s.state); err == nil {
+			stuck = ""
+		} else if err.Error() != stuck {
+			stuck = err.Error()
+			s.logf("relay: could not go back to the choice from before axs pair: %v", err)
+		}
 		var mod time.Time
 		if st, err := os.Stat(relayPath(s.state)); err == nil {
 			mod = st.ModTime()
@@ -118,6 +142,7 @@ func (s *Server) ServeRelay(ctx context.Context) {
 			switch {
 			case err == nil:
 				first, seen = false, mod
+				s.relay.Store(&at)
 				if at != now {
 					stop()
 					stop, now = s.useRelay(ctx, at), at
@@ -163,7 +188,7 @@ func (s *Server) relayHost(at ident.Address) *relay.Host {
 // reach tells a client that was let in how to find this machine from elsewhere.
 func (s *Server) reach() wire.Reach {
 	var r wire.Reach
-	if at, _, err := ReadRelay(s.state); err == nil && at.Key != "" {
+	if at := s.relay.Load(); at != nil && at.Key != "" {
 		r.Relay = at.String()
 	}
 	if s.Where != nil {

@@ -51,10 +51,12 @@ func (m machineAt) typed(answer string, arg ...string) (string, int) {
 	defer f.Close()
 	defer time.AfterFunc(60*time.Second, func() { c.Process.Kill() }).Stop()
 	var all bytes.Buffer
+	asked := 0
 	b := make([]byte, 4096)
 	for {
 		n, err := f.Read(b)
-		if all.Write(b[:n]); bytes.HasSuffix(bytes.TrimSpace(b[:n]), []byte("[Y/n]")) {
+		all.Write(b[:n])
+		for n := bytes.Count(all.Bytes(), []byte("[Y/n]")); asked < n; asked++ {
 			io.WriteString(f, answer+"\n")
 		}
 		if err != nil {

@@ -76,10 +76,21 @@ func (h *host) start() {
 	h.srv = s
 	var pc net.PacketConn
 	var tl net.Listener
-	for range 20 { // UDP and TCP on one port, which a parallel test may take
-		pc, err = net.ListenPacket("udp", h.addr)
-		if err != nil {
-			h.t.Fatal(err)
+	// UDP and TCP on one port, which a parallel test may take. Windows also keeps
+	// whole ranges of ports to itself, others for TCP than for UDP.
+	for n := range 40 {
+		if n%2 == 0 {
+			if tl, err = net.Listen("tcp", h.addr); err != nil {
+				continue
+			}
+			if pc, err = net.ListenPacket("udp", tl.Addr().String()); err == nil {
+				break
+			}
+			tl.Close()
+			continue
+		}
+		if pc, err = net.ListenPacket("udp", h.addr); err != nil {
+			continue
 		}
 		if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
 			break
