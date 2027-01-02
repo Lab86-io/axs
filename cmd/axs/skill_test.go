@@ -16,7 +16,7 @@ func withHome(m machineAt, has ...string) (machineAt, string) {
 			m.t.Fatal(err)
 		}
 	}
-	m.env = append(m.env, "HOME="+dir, "USERPROFILE="+dir, "CLAUDE_CONFIG_DIR=")
+	m.env = append(m.env, "HOME="+dir, "USERPROFILE="+dir, "CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "OPENCODE_CONFIG_DIR=", "XDG_CONFIG_HOME=")
 	return m, dir
 }
 
@@ -51,6 +51,15 @@ func TestGuideReachesEveryAgent(t *testing.T) {
 		m.must("skill", "--install")
 		if got := guidesIn(t, dir); got != want {
 			t.Errorf("%s: %s", has, got)
+		}
+	}
+	// Their folders can be elsewhere.
+	for v, want := range map[string]string{"CLAUDE_CONFIG_DIR": "elsewhere/skills/axs/SKILL.md", "CODEX_HOME": shared, "OPENCODE_CONFIG_DIR": shared, "XDG_CONFIG_HOME": shared} {
+		m, dir := withHome(newMachine(t), "elsewhere/opencode")
+		m.env = append(m.env, v+"="+filepath.Join(dir, "elsewhere"))
+		m.must("skill", "--install")
+		if got := guidesIn(t, dir); got != want {
+			t.Errorf("%s: %s", v, got)
 		}
 	}
 	m, dir := withHome(newMachine(t))
@@ -88,5 +97,30 @@ func TestGuideOfSomeoneElseIsKept(t *testing.T) {
 	m.must("skill", "--install")
 	if read() != skill {
 		t.Error("an old guide stayed")
+	}
+}
+
+// An agent can read several folders, and the guide in the first one may be from
+// a time when that was the only one. None may stay behind.
+func TestEveryCopyStaysCurrent(t *testing.T) {
+	t.Parallel()
+	for _, agent := range []string{".config/opencode", ".cursor"} {
+		m, dir := withHome(newMachine(t), agent)
+		m.must("skill", "--install")
+		first := filepath.Join(dir, filepath.FromSlash(guidesIn(t, dir)))
+		if err := saveFile(filepath.Join(m.home, "skill.json"), taught{Wrote: map[string]string{first: sum([]byte("older"))}}); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(first, []byte("older"), 0o644)
+		if err := os.Mkdir(filepath.Join(dir, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		m.must("skill", "--install")
+		if b, _ := os.ReadFile(first); string(b) != skill {
+			t.Errorf("%s: an old guide stayed in %s", agent, first)
+		}
+		if all := strings.Fields(guidesIn(t, dir)); len(all) != 2 {
+			t.Errorf("%s: %v", agent, all)
+		}
 	}
 }
