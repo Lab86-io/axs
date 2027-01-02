@@ -44,17 +44,17 @@ sudo dnf install axs
 On the machine that you want to reach:
 
 ```sh
-axs pair                  # starts the server and shows a code, such as K7QM-2XPD-R4FW
+axs pair                  # starts the server and shows a code, such as K7QM-2XPD
 ```
 
 On the one you sit at:
 
 ```sh
-axs pair K7QM-2XPD-R4FW   # finds the machine, and from then on
+axs pair K7QM-2XPD        # finds the machine, and from then on
 axs robot                 # opens a terminal on it
 ```
 
-That is all. There are no keys to copy and no unknown key to accept, because the code proves both sides to each other. It works once, for ten minutes, and the two machines can be [on different networks](#from-anywhere).
+That is all. There are no keys to copy and no unknown key to accept, because the code proves both sides to each other. It works once, for ten minutes, and it finds machines on the same network or tailnet. For others there is [a relay](#from-anywhere).
 
 To give somebody less than everything, say so when you make the code:
 
@@ -72,24 +72,25 @@ It copies the program over ssh, starts it as a user service without root, and ex
 
 ## From anywhere
 
-After `axs pair`, the machine can be reached from any network, and no port has to be open. This is how:
-
-- The machine connects out to a **relay**, which knows it by its public key. The last four letters of the code tell your side which machine that is.
-- The relay introduces the two, and passes their packets on. It cannot read them, change them, or pose as either side, because your connection runs inside, encrypted from end to end.
-- Meanwhile both look for a direct way past the relay. Two ordinary home routers allow one, and then the relay is out of the picture. Some office and phone networks do not. `axs info robot` says which way a connection takes.
-
-At home or on your tailnet, axs connects directly and does not ask the relay.
-
-The usual relay is `relay.lab86.io`. It learns the public keys of machines, network addresses, and when and how much is sent. It passes on up to 50 Mbit/s for one connection, and comes without any promise. Only machines where somebody ran `axs pair` or `axs relay on` connect to it.
+`axs pair` needs both machines on the same network or tailnet. To reach a machine behind a router without opening a port, run a **relay** on any machine with a public address, such as a small cloud server:
 
 ```sh
-axs pair --local          # a code for your own networks. The relay hears nothing of it
-axs relay                 # is this machine reachable from anywhere?
-axs relay off             # not anymore
-axs relay serve           # run one yourself, on a machine with a public address
+axs relay serve --name relay.example.com    # shows the address of the relay, axs://…@relay.example.com:443
 ```
 
-`axs relay serve` prints its address. Use it with `axs relay on axs://…@relay.example.com:443` on the machines you want to reach. [packaging/relay](packaging/relay) has a systemd unit for it.
+On the machine that you want to reach:
+
+```sh
+axs relay on axs://…@relay.example.com:443
+axs pair                                    # shows a line that works from any network
+```
+
+- The machine connects out to the relay, which knows it by its public key. The relay introduces the other side, and passes the packets of both on. It cannot read them, change them, or pose as either side, because your connection runs inside, encrypted from end to end.
+- Meanwhile both look for a direct way past the relay. Two ordinary home routers allow one, and then the relay is out of the picture. Some office and phone networks do not. `axs info robot` says which way a connection takes.
+- At home or on your tailnet, axs connects directly and does not ask the relay.
+- The relay learns the public keys of machines, network addresses, and when and how much is sent. Anyone who knows its address can use it, so it limits how much it passes on: `--rate` for one connection, `--total` for all.
+
+`axs relay` says whether a machine can be reached this way, and `axs relay off` ends it. The relay needs port 443 for UDP and TCP, or another one that you choose with `--listen`. On Linux, 443 needs root, or the systemd unit in [packaging/relay](packaging/relay), which gives the relay that port and little else. The project does not run a relay for everybody, and axs never uses one that you did not name.
 
 ## Tailscale
 

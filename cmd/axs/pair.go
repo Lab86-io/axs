@@ -67,14 +67,14 @@ func cmdPair(ctx context.Context, fs *flag.FlagSet, in []string) {
 			die(errors.New("a code is needed; run axs pair on " + host + " to get one"))
 		}
 		if code, plate = ident.ParseCode(l); code == "" {
-			fmt.Fprintln(os.Stderr, "That is not a code. It looks like K7QM-2XPD-R4FW.")
+			fmt.Fprintln(os.Stderr, "That is not a code. It looks like K7QM-2XPD.")
 		}
 	}
 	useCode(ctx, host, code, plate, *name, through)
 }
 
 // relayToUse returns the relay that was named, the one this machine is set to,
-// or the usual one. If the owner turned it off, it returns none to be reached by.
+// or the one in AXS_RELAY. If the owner turned it off, it returns none to be reached by.
 func relayToUse(named string, reached bool) ident.Address {
 	if named != "" {
 		at, err := ident.ParseAddress(named)
@@ -420,7 +420,7 @@ func findPairing(ctx context.Context, host, plate string, through ident.Address)
 		}
 		die(fmt.Errorf("%v; check the code, and that axs pair still shows it on the other machine", unknown))
 	case plate != "" && through.Key == "":
-		die(errors.New("no machine in reach waits for a code, and this machine may not ask a relay"))
+		die(errors.New("no machine in reach waits for a code; to go through a relay, add --relay ADDRESS as axs pair shows it there"))
 	}
 	die(errors.New("no machine in reach waits for a code; run axs pair there, or give its address: axs pair ADDRESS CODE"))
 	return

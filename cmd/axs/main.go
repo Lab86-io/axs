@@ -34,8 +34,8 @@ const usage = `axs - remote shells and commands for people and agents
 Start
   axs                             search your machines and open a terminal on one
   axs find [TEXT] [--json]        list the machines on your tailnet and local network
-  axs pair                        show a code that lets one other machine in, from any network
-      --local (only from your own networks, without the relay)
+  axs pair                        show a code that lets one other machine in
+      --relay ADDRESS (from any network; see axs relay)  --local (without the relay of this machine)
   axs pair [HOST] CODE            use that code on the other machine
   axs up [USER@]HOST [--tailnet]  set a machine up over your existing ssh login
   axs HOST                        open a terminal that survives a lost connection;
@@ -102,10 +102,13 @@ On the machine you connect to
   axs authorize tailnet[:DEVICE]  let in your own devices on your tailnet, or one of them
   axs authorize KEY [--name N]    let in one key; axs address prints what that client needs
   axs revoke KEY|NAME|tailnet
-  axs relay                       is this machine reachable from anywhere?  axs relay on|off
-  axs relay serve [--listen HOST:PORT] [--name HOST]    run a relay of your own
-      --rate MBIT (for one connection)  --total MBIT    use it with: axs relay on ADDRESS
       Limits, for pair and authorize: --op OP  --exec "CMD ARG"  --path DIR  --net HOST:PORT  --ttl DUR
+
+From anywhere, without an open port
+  axs relay serve [--listen HOST:PORT] [--name HOST]    run a relay on a machine with a public address
+      --rate MBIT (for one connection)  --total MBIT
+  axs relay on ADDRESS            let others reach this machine through it; ADDRESS is what serve shows
+  axs relay                       is this machine reachable from anywhere?  axs relay off
 
 HOST is a saved name, a device on your tailnet or an axs:// address. State lives in ~/.axs (or $AXS_HOME).
 In a terminal, Enter then ~. leaves, ~o opens what a program offered, ~? helps.
@@ -762,8 +765,10 @@ func cmdHost(fs *flag.FlagSet, in []string) {
 		addr, err := ident.ParseAddress(a.pos[2])
 		h := hostEntry{Addr: addr.String(), Via: a.rest}
 		if through.v == "true" {
-			if at, ok := usualRelay(); ok {
+			if at := relayToUse("", false); at.Key != "" {
 				h.Relay = at.String()
+			} else {
+				err = errors.New("this machine uses no relay, so say which one: --relay=axs://KEY@HOST:PORT")
 			}
 		} else if h.Relay = through.v; h.Relay != "" && h.relay().Key == "" {
 			err = fmt.Errorf("--relay=%s is not the address of a relay", h.Relay)

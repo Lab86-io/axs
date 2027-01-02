@@ -22,17 +22,10 @@ import (
 	"github.com/Lab86-io/axs/internal/wire"
 )
 
-// publicRelay is the relay that axs pair uses unless told otherwise. Its key is
-// part of the address, so nobody can take its place.
-const publicRelay = ""
-
-// usualRelay returns the relay to use when nobody chose one. AXS_RELAY names
-// another one, or is "off".
+// usualRelay returns the relay in AXS_RELAY, for machines where nobody chose
+// one. There is none unless the owner names it.
 func usualRelay() (ident.Address, bool) {
-	s := publicRelay
-	if e := os.Getenv("AXS_RELAY"); e != "" {
-		s = e
-	}
+	s := os.Getenv("AXS_RELAY")
 	if s == "" || s == "off" {
 		return ident.Address{}, false
 	}
@@ -63,7 +56,7 @@ func hostKey() *ident.Identity {
 	return id
 }
 
-const relayUsage = "usage: axs relay | axs relay on [ADDRESS] | axs relay off | axs relay serve [--listen HOST:PORT]... [--name HOST] [--rate MBIT] [--total MBIT]"
+const relayUsage = "usage: axs relay | axs relay on ADDRESS | axs relay off | axs relay serve [--listen HOST:PORT]... [--name HOST] [--rate MBIT] [--total MBIT]"
 
 func cmdRelay(ctx context.Context, fs *flag.FlagSet, in []string) {
 	var listen list
@@ -85,7 +78,7 @@ func cmdRelay(ctx context.Context, fs *flag.FlagSet, in []string) {
 			ok = at.Addr != ""
 		}
 		if !ok {
-			die(errors.New("say which relay to use: axs relay on axs://KEY@HOST:PORT"))
+			die(errors.New("say which relay to use: axs relay on axs://KEY@HOST:PORT (axs relay serve runs one and shows its address)"))
 		}
 		if err := server.ChooseRelay(stateDir(), &at); err != nil {
 			die(err)
@@ -119,10 +112,10 @@ func relayStatus(ctx context.Context) {
 	case err != nil:
 		die(err)
 	case at.Key == "" && chosen:
-		fmt.Println("The relay is off. Turn it on with: axs relay on")
+		fmt.Println("The relay is off. Turn it on with: axs relay on ADDRESS")
 		return
 	case at.Key == "":
-		fmt.Println("This machine does not use a relay. axs pair and axs relay on start that.")
+		fmt.Println("This machine does not use a relay, so it can only be reached on your own networks.\nTo use one: axs relay on ADDRESS")
 		return
 	}
 	on, err := relay.Online(ctx, at, hostKey())
