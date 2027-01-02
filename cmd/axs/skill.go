@@ -103,7 +103,7 @@ type taught struct {
 func taughtPath() string { return filepath.Join(home(), "skill.json") }
 
 func loadTaught() (t taught) {
-	if b, err := os.ReadFile(taughtPath()); err == nil {
+	if b, err := readFile(taughtPath()); err == nil {
 		json.Unmarshal(b, &t)
 	}
 	if t.Wrote == nil {
@@ -128,7 +128,7 @@ const (
 )
 
 func (t taught) state(path string) int {
-	b, err := os.ReadFile(path)
+	b, err := readFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return absent

@@ -97,6 +97,10 @@ func TestSavingMachinesAtOnce(t *testing.T) {
 			if err := saveHost(name, hostEntry{Addr: name}); err != nil {
 				t.Error(err)
 			}
+			// Others read the list meanwhile, and find what was saved.
+			if m, err := loadHosts(); err != nil || m[name].Addr != name {
+				t.Errorf("%s: %+v, %v", name, m[name], err)
+			}
 		})
 	}
 	wg.Wait()
