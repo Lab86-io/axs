@@ -133,6 +133,20 @@ func TestSetupOffersTheGuide(t *testing.T) {
 		t.Errorf("it is there already: %s", out)
 	}
 
+	// Later it brings its own guides up to date, and leaves an edited one alone.
+	older, mine := filepath.Join(dir, ".claude/skills/axs/SKILL.md"), filepath.Join(dir, ".agents/skills/axs/SKILL.md")
+	if err := saveFile(filepath.Join(m.home, "skill.json"), taught{Wrote: map[string]string{older: sum([]byte("older")), mine: sum([]byte("older"))}}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(older, []byte("older"), 0o644)
+	os.WriteFile(mine, []byte("mine"), 0o644)
+	out := up(m, "n")
+	a, _ := os.ReadFile(older)
+	b, _ := os.ReadFile(mine)
+	if strings.Contains(out, "[Y/n]") || string(a) != skill || string(b) != "mine" {
+		t.Errorf("up to date: %s, now %.20q and %.20q", out, a, b)
+	}
+
 	m, _ = withHome(withSSH(t, newMachine(t), host))
 	if out := up(m, "y"); strings.Contains(out, "[Y/n]") || strings.Contains(out, "skill") {
 		t.Errorf("without agents: %s", out)
