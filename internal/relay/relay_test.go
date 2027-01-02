@@ -309,8 +309,18 @@ func TestFirstPacketCarriesTheRequest(t *testing.T) {
 		if err := echo(ctx, c, 100); err != nil {
 			t.Fatal(n, err)
 		}
-		if n > 0 && (!c.Early() || !c.(*conn).s.leg.Load().conn.Early()) {
-			t.Errorf("connection %d: early data to the host %v, to the relay %v", n, c.Early(), c.(*conn).s.leg.Load().conn.Early())
+		// Whether early data was taken is known after the handshake. The one
+		// with the relay can end after the echo, which goes past it.
+		way := c.(*conn).s.leg.Load().conn
+		for _, x := range []link.Conn{c, way} {
+			select {
+			case <-x.HandshakeComplete():
+			case <-ctx.Done():
+				t.Fatal(n, "a handshake did not end")
+			}
+		}
+		if n > 0 && (!c.Early() || !way.Early()) {
+			t.Errorf("connection %d: early data to the host %v, to the relay %v", n, c.Early(), way.Early())
 		}
 		time.Sleep(50 * time.Millisecond) // tickets arrive after the handshake
 		c.CloseWithError(0, "")
