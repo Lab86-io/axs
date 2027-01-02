@@ -216,11 +216,19 @@ func hostNames() []string {
 }
 
 func saveHost(name string, h hostEntry) error {
+	return changeHosts(func(m map[string]hostEntry) { m[name] = h })
+}
+
+var hostsMu sync.Mutex // one command may look up several machines at once
+
+func changeHosts(change func(map[string]hostEntry)) error {
+	hostsMu.Lock()
+	defer hostsMu.Unlock()
 	m, err := loadHosts()
 	if err != nil {
 		return err
 	}
-	m[name] = h
+	change(m)
 	return saveFile(hostsPath(), m)
 }
 
@@ -232,11 +240,18 @@ func saveFile(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*") // only this user can read it
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	_, err = f.Write(append(b, '\n'))
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 func lookup(name string) (ident.Address, hostEntry, error) {
@@ -324,14 +339,15 @@ func runsAs(h hostEntry, host, user string) error {
 	if !same {
 		return wire.Refuse("wrong_user", "axs on %s runs as %s, not as %s, so nothing was done; use %s without a user, and sudo there if you need another one", host, is, user, host)
 	}
-	m, err := loadHosts()
-	for n, x := range m {
-		if err == nil && x.Addr == h.Addr {
-			x.User = user
-			err = saveHost(n, x)
+	changeHosts(func(m map[string]hostEntry) { // not being able to remember it does no harm
+		for n, x := range m {
+			if x.Addr == h.Addr {
+				x.User = user
+				m[n] = x
+			}
 		}
-	}
-	return nil // not being able to remember it does no harm
+	})
+	return nil
 }
 
 // offering is set for commands that a person runs, where a machine without axs

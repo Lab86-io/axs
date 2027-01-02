@@ -6,6 +6,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -86,4 +87,26 @@ func (m machineAt) hosts() map[string]hostEntry {
 		m.t.Fatal(err)
 	}
 	return h
+}
+
+// Commands on several machines look them up, and save them, at the same time.
+func TestSavingMachinesAtOnce(t *testing.T) {
+	t.Setenv("AXS_HOME", t.TempDir())
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Go(func() {
+			name := strings.Repeat("x", i+1)
+			if err := saveHost(name, hostEntry{Addr: name}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	m, err := loadHosts()
+	if err != nil || len(m) != 40 {
+		t.Fatalf("%d of 40 machines are left, %v", len(m), err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home(), "*.tmp*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
 }
