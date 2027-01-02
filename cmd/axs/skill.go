@@ -32,16 +32,20 @@ func readers() []reader {
 		return nil
 	}
 	in := func(p ...string) string { return filepath.Join(append([]string{dir}, p...)...) }
-	claude := in(".claude")
-	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
-		claude = d
+	set := func(name, usual string) string {
+		if d := os.Getenv(name); d != "" {
+			return d
+		}
+		return usual
 	}
+	claude := set("CLAUDE_CONFIG_DIR", in(".claude"))
+	opencode := set("OPENCODE_CONFIG_DIR", filepath.Join(set("XDG_CONFIG_HOME", in(".config")), "opencode"))
 	shared, claudes := in(".agents", "skills"), filepath.Join(claude, "skills")
 	return []reader{
 		{"Claude Code", claude, []string{claudes}},
-		{"Codex", in(".codex"), []string{shared}},
+		{"Codex", set("CODEX_HOME", in(".codex")), []string{shared}},
 		{"Gemini CLI", in(".gemini"), []string{shared}},
-		{"OpenCode", in(".config", "opencode"), []string{shared, in(".claude", "skills")}},
+		{"OpenCode", opencode, []string{shared, in(".claude", "skills")}},
 		{"Cursor", in(".cursor"), []string{in(".cursor", "skills"), in(".claude", "skills")}},
 	}
 }
@@ -52,19 +56,39 @@ type guide struct {
 	names []string
 }
 
-// guides returns the fewest files that reach every agent on this machine.
+// guides returns the fewest files that reach every agent on this machine, and
+// every other one that is there already, so that no agent reads an old copy.
 func guides() (out []guide) {
+	add := func(path, name string) {
+		at := slices.IndexFunc(out, func(g guide) bool { return g.path == path })
+		if at < 0 {
+			out = append(out, guide{path: path})
+			at = len(out) - 1
+		}
+		out[at].names = append(out[at].names, name)
+	}
 	for _, r := range readers() {
 		if st, err := os.Stat(r.has); err != nil || !st.IsDir() {
 			continue
 		}
-		// Those that share a folder come after the one it belongs to.
-		at := slices.IndexFunc(out, func(g guide) bool { return slices.Contains(r.reads, filepath.Dir(filepath.Dir(g.path))) })
-		if at < 0 {
-			out = append(out, guide{path: filepath.Join(r.reads[0], "axs", "SKILL.md")})
-			at = len(out) - 1
+		use, found := "", false
+		for _, d := range r.reads {
+			path := filepath.Join(d, "axs", "SKILL.md")
+			if _, err := os.Stat(path); err == nil {
+				add(path, r.name)
+				found = true
+			}
+			// Those that share a folder come after the one it belongs to.
+			if use == "" && slices.ContainsFunc(out, func(g guide) bool { return g.path == path }) {
+				use = path
+			}
 		}
-		out[at].names = append(out[at].names, r.name)
+		if use == "" {
+			use = filepath.Join(r.reads[0], "axs", "SKILL.md")
+		}
+		if !found {
+			add(use, r.name)
+		}
 	}
 	return out
 }

@@ -55,7 +55,7 @@ var tools = []obj{
 			"head":       num("Lines to keep from the start of each stream"),
 			"tail":       num("Lines to keep from the end of each stream. Without head and tail, a long stream keeps its first and last 8192 bytes"),
 			"id": str("Makes the call safe to repeat. Choose 16-64 characters of [A-Za-z0-9_-], new for each piece of work. The same call with the same id runs at most once on each host: " +
-				"a repeat returns the first run, with replayed=true. Every other argument must stay the same, wait_ms, head and tail included, or it fails with id_conflict. " +
+				"a repeat returns the first run, with replayed=true. Keep every other argument the same: another command or wait_ms fails with id_conflict and runs nothing, and another head or tail may too. " +
 				"Use it for what must not happen twice. An error with retry=same_id that had no id names the one to repeat with"),
 		}),
 	tool("axs_job", "Follow up on a job: wait for it, read a byte range of its output, signal it, or list recent jobs.",

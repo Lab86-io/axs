@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,32 +94,53 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 	code, done := a2.showCode()
 	b.must("pair", at, strings.ToLower(code), "--name", "other")
 	done()
-	log := filepath.Join(t.TempDir(), "log")
+	log, release := filepath.Join(t.TempDir(), "log"), filepath.Join(t.TempDir(), "release")
 	runs := func() int { b, _ := os.ReadFile(log); return strings.Count(string(b), "ran") }
 	call := func(id string, more obj) obj {
-		o := obj{"host": host, "argv": []string{"sh", "-c", "echo ran >> " + log + "; sleep 1; echo done"}, "id": id}
+		o := obj{"host": host, "argv": []string{"sh", "-c", "echo ran >> " + log + "; until [ -e " + release + " ]; do sleep 0.02; done; echo done"}, "id": id}
 		for k, v := range more {
 			o[k] = v
 		}
 		return o
 	}
 
-	// The bridge dies with the connection before the answer.
+	// The bridge dies with the connection before the answer: the command cannot
+	// end until it is released.
 	const id = "deploy-2027-01-02-a"
 	first := b.mcp(call(id, nil))
-	for range 200 {
+	for range 1200 {
 		if runs() > 0 {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	first.cmd.Process.Kill()
-	r := b.mcp(call(id, nil)).one()
+	if runs() != 1 {
+		t.Fatal("the command did not start")
+	}
+	if err := first.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(first.out); len(b) > 0 {
+		t.Fatalf("it had answered: %s", b)
+	}
+	again := b.mcp(call(id, nil)) // while the command still runs
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := again.one()
 	if r.Error != nil || r.Result.Job == "" || !r.Result.Replayed || r.Result.Stdout.Data != "done\n" || runs() != 1 {
 		t.Fatalf("after a lost answer: %+v, %d runs", r, runs())
 	}
 
-	for name, more := range map[string]obj{"command": {"argv": []string{"true"}}, "view": {"tail": 1}} {
+	// Other lines of the same run are harmless, whether the host tells or not.
+	for _, n := range []int{1, 2} {
+		if r := b.mcp(call(id+"-lines", obj{"head": n})).one(); r.Error != nil || n == 2 && !r.Result.Replayed || runs() != 2 {
+			t.Errorf("the first %d lines: %+v, %d runs", n, r, runs())
+		}
+	}
+	os.WriteFile(log, []byte("ran\n"), 0o600)
+
+	for name, more := range map[string]obj{"command": {"argv": []string{"true"}}, "wait": {"wait_ms": 1234}, "view": {"tail": 1}} {
 		if r := b.mcp(call(id, more)).one(); r.Error == nil || r.Error.Code != "id_conflict" || r.Error.Executed != "no" || r.ID != "" {
 			t.Errorf("another %s with the same id: %+v", name, r)
 		}
@@ -134,21 +156,23 @@ func TestMCPCallsAreSafeToRepeat(t *testing.T) {
 		t.Errorf("a refused call ran: %d runs", runs())
 	}
 
-	// Each host remembers for itself, and one that had the call does not run it again.
+	// Each host remembers for itself, and one that had the call does not run it
+	// again. What counts is how often it ran: a first call can be a replay too,
+	// if the connection broke and axs repeated it.
 	both := obj{"host": host + ", other"}
-	for n, want := range []bool{false, true} {
+	for n, again := range []bool{false, true} {
 		got := b.mcp(call(id+"-both", both)).each()
-		if len(got) != 2 || got[0].Error != nil || got[1].Error != nil || got[0].Result.Replayed != want || got[1].Result.Replayed != want || runs() != 3 {
+		if len(got) != 2 || got[0].Error != nil || got[1].Error != nil || again && !(got[0].Result.Replayed && got[1].Result.Replayed) || runs() != 3 {
 			t.Errorf("time %d on two hosts: %+v, %d runs", n+1, got, runs())
 		}
 	}
 	got := b.mcp(call(id, both)).each()
-	if len(got) != 2 || !got[0].Result.Replayed || got[1].Result.Replayed || got[1].Error != nil || runs() != 4 {
+	if len(got) != 2 || !got[0].Result.Replayed || got[1].Error != nil || runs() != 4 {
 		t.Errorf("one host had it before: %+v, %d runs", got, runs())
 	}
 
 	for range 2 {
-		if r := b.mcp(call("", nil)).one(); r.Error != nil || r.Result.Replayed {
+		if r := b.mcp(call("", nil)).one(); r.Error != nil {
 			t.Errorf("without an id: %+v", r)
 		}
 	}

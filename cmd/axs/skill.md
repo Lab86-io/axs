@@ -44,7 +44,7 @@ Errors are JSON too, on stderr, with exit code 255. Read two fields:
 To make an important command safe to repeat, choose the id yourself:
 `axs exec HOST --id deploy-2026-01-05-a -- ./deploy.sh`
 
-Repeat the very same command line: with other options, such as another `--wait`, the id is refused with `id_conflict`. The result of a repeat has `replayed: true`. The MCP tool `axs_exec` takes the same `id`.
+Repeat the very same command line: with another command or `--wait`, the id is refused with `id_conflict` and nothing runs, and with another `--head` or `--tail` it may be. The result of a repeat has `replayed: true`. So can a first call, if the connection broke and axs repeated it by itself; it ran once either way. The MCP tool `axs_exec` takes the same `id`.
 
 ## Files
 
