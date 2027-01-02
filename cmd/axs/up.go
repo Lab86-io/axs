@@ -25,6 +25,7 @@ import (
 	xterm "golang.org/x/term"
 
 	"github.com/Lab86-io/axs/internal/ident"
+	"github.com/Lab86-io/axs/internal/link"
 	"github.com/Lab86-io/axs/internal/tailnet"
 	"github.com/Lab86-io/axs/internal/wire"
 )
@@ -46,19 +47,31 @@ func releases() string {
 var released = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 func listening(listen string) bool {
-	nc, err := dialLocal(listen, time.Second)
-	if err == nil {
+	if nc, err := dialLocal(listen, time.Second); err == nil {
 		nc.Close()
+		return true
 	}
-	return err == nil
+	at, err := local(listen) // it may have UDP alone
+	if err != nil {
+		return false
+	}
+	ua, err := net.ResolveUDPAddr("udp", at)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	here := false
+	to := netip.AddrPortFrom(ua.AddrPort().Addr().Unmap(), ua.AddrPort().Port())
+	link.Who(ctx, []netip.AddrPort{to}, nil, func(link.Here) { here = true })
+	return here
 }
 
 func waitListening(listen string) error {
-	for range 100 {
+	for t := time.Now(); time.Since(t) < 10*time.Second; time.Sleep(100 * time.Millisecond) {
 		if listening(listen) {
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
 	return errors.New("the service was installed but is not answering; see axs service status")
 }

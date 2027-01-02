@@ -77,25 +77,37 @@ func cmdServe(fs *flag.FlagSet, in []string) {
 
 // serveAt answers at one address until ctx ends.
 func serveAt(ctx context.Context, s *server.Server, at string, tcp bool, open func(string)) error {
-	pc, err := net.ListenPacket("udp", at)
+	pc, tl, err := listen(at, tcp)
 	if err != nil {
 		return err
 	}
 	defer pc.Close()
-	var tl net.Listener
-	if tcp {
-		// The same port over TCP, for networks that block UDP.
-		if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
-			fmt.Fprintf(os.Stderr, "axs: no TCP fallback: %v\n", err)
-			tl = nil
-		} else {
-			defer tl.Close()
-		}
+	if tl != nil {
+		defer tl.Close()
 	}
 	saveFile(filepath.Join(stateDir(), "listen.json"), pc.LocalAddr().String())
 	fmt.Println(address(s.Key(), pc.LocalAddr().String()))
 	open(pc.LocalAddr().String())
 	return s.Serve(ctx, pc, tl)
+}
+
+// listen opens a port for UDP, and the same one for TCP, for networks that block
+// UDP. Without a fixed port it looks for one that is free for both.
+func listen(at string, tcp bool) (pc net.PacketConn, tl net.Listener, err error) {
+	_, port, _ := net.SplitHostPort(at)
+	for n := 0; ; n++ {
+		if pc, err = net.ListenPacket("udp", at); err != nil || !tcp {
+			return pc, nil, err
+		}
+		if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+			return pc, tl, nil
+		}
+		if port != "0" || n == 20 {
+			fmt.Fprintf(os.Stderr, "axs: no TCP fallback: %v\n", err)
+			return pc, nil, nil
+		}
+		pc.Close()
+	}
 }
 
 // tailscalePort understands "tailscale" and "tailscale:PORT" as a place to
