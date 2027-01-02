@@ -39,6 +39,8 @@ with zipfile.ZipFile(root / "access-winget.zip") as winget, zipfile.ZipFile(next
     manifest = winget.read("Lab86.Access.installer.yaml").decode()
     assert "tools/chocolateyinstall.ps1" in choco.namelist()
     for cpu in ("arm64", "amd64"):
+        linux = (root / f"access-linux-{cpu}").read_bytes()
+        assert "sha256:" + hashlib.sha256(linux).hexdigest() in (root / "access-container.Dockerfile").read_text()
         name = f"access-windows-{cpu}.exe"
         exe = (root / name).read_bytes()
         assert name in manifest and hashlib.sha256(exe).hexdigest().upper() in manifest

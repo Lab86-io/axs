@@ -49,7 +49,15 @@ uv tool install --no-index --find-links https://lab86-io.github.io/access/wheels
 
 **Go** users can run `go install github.com/Lab86-io/access/cmd/access@latest`. To embed the [Rust client](rust/README.md) in a Tokio application, run `cargo add access-client --git https://github.com/Lab86-io/access --tag v0.7.0`.
 
-**Containers** can use `ghcr.io/lab86-io/access:0.7.0` with registry access. To build locally, check out the release tag, run `scripts/build.sh 0.7.0`, then `docker build -f packaging/Dockerfile -t access:local .`. Test it with `docker run --rm access:local version`. Use a dedicated volume at `/root/.access` for a persistent container identity.
+**Docker** users can build a local image without a GitHub registry login or a source checkout. The release Dockerfile uses Alpine and checks the digest of the native Linux program for x86-64 or ARM64. Use a recent Docker installation with BuildKit.
+
+```sh
+curl -fsSLO https://github.com/Lab86-io/access/releases/latest/download/access-container.Dockerfile
+docker build -t access:local - < access-container.Dockerfile
+docker run --rm access:local version
+```
+
+Use a dedicated volume at `/root/.access` for a persistent container identity. With registry access, the prebuilt image is `ghcr.io/lab86-io/access:0.7.0`.
 
 For coding agents, run `access skill --install` and start a new agent session. For MCP, configure the command `access` and argument `mcp`. The `access_guide` tool explains the commands and their uses without connecting to a worker.
 

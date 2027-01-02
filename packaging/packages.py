@@ -89,9 +89,10 @@ def wheels():
     """Python packages that hold only the program, for uv and pipx."""
     out = fresh("wheels")
     readme = (ROOT / "packaging/npm/README.md").read_text()
-    readme = readme.replace("npm install -g access-shell", "uv tool install access-shell    # or: pipx install access-shell")
-    readme = readme.replace("npx -y access-shell mcp", "uvx --from access-shell access mcp")
-    readme = "\n".join(l for l in readme.split("\n") if not l.startswith("npm starts"))
+    readme = readme.replace(
+        f"npm install -g {HOME}/releases/latest/download/access-shell.tgz",
+        "uv tool install --no-index --find-links https://lab86-io.github.io/access/wheels/ access-shell",
+    )
     # A development wheel uses PEP 440 and cannot contain a hyphen in its version.
     version = VERSION.removesuffix("-dev") + ".dev0" if VERSION.endswith("-dev") else VERSION
     stem = f"access_shell-{version}"
@@ -160,4 +161,6 @@ for make in [npm, wheels, homebrew]:
 programs = [program(s) for s in SYSTEMS]
 downloads.node(DIST, programs)
 downloads.portable(DIST, programs, [ROOT / "LICENSE", ROOT / "README.md", ROOT / "INSTALL.md", ROOT / "cmd/access/skill.md"])
-downloads.winget(DIST, VERSION, FILES, {p.name: sha(p.read_bytes()) for p in programs if p.suffix == ".exe"})
+hashes = {p.name: sha(p.read_bytes()) for p in programs}
+downloads.winget(DIST, VERSION, FILES, hashes)
+downloads.dockerfile(DIST, FILES, hashes)

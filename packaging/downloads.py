@@ -73,3 +73,14 @@ def portable(dist, programs, docs):
                     info.mode = 0o755 if src == exe else 0o644
                     with src.open("rb") as f:
                         archive.addfile(info, f)
+
+
+def dockerfile(dist, files, hashes):
+    """A Docker build with no source checkout or GitHub registry login."""
+    stages = []
+    for cpu in ("amd64", "arm64"):
+        name = f"access-linux-{cpu}"
+        stages.append(f"FROM alpine:3 AS client-{cpu}\n"
+                      f"ADD --chmod=755 --checksum=sha256:{hashes[name]} {files}/{name} /usr/local/bin/access\n")
+    (dist / "access-container.Dockerfile").write_text(
+        "\n".join(stages) + '\nFROM client-${TARGETARCH}\nENTRYPOINT ["access"]\nEXPOSE 7422/udp 7422/tcp\n')
