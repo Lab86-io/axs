@@ -240,8 +240,8 @@ func TestHeadAndTailCountLines(t *testing.T) {
 	for _, x := range []struct{ flag, want string }{{"--tail", "9\n"}, {"--head", "1\n"}} {
 		for to, hosts := range map[string]string{"one": host, "two": host + "," + host} {
 			out, _, code := b.axs("", "exec", hosts, x.flag, "1", "seq 1 9; seq 1 9 >&2; exit 7")
-			if code != 7 {
-				t.Errorf("%s, %s: axs ended with %d", x.flag, to, code)
+			if n := strings.Count(out, "\n"); code != 7 || n != strings.Count(hosts, ",")+1 {
+				t.Errorf("%s, %s: axs ended with %d and %d results", x.flag, to, code, n)
 			}
 			for l := range strings.Lines(out) {
 				r := result(t, l)
