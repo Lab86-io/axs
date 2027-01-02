@@ -12,7 +12,7 @@ This is a recording of both programs on one emulated link: about 120 ms there an
 
 ## Moving from axs
 
-Access is the new name of axs. This branch is a development build. The published v0.5.2 assets still use the original name. To try this branch without replacing an installed program, run `go build -o ./bin/access ./cmd/access` and `./bin/access version`. The installation commands below describe the Access release layout.
+Starting with [v0.6.0](https://github.com/Lab86-io/access/releases/tag/v0.6.0), axs is called Access. The v0.5.2 assets retain the original name. To try Access alongside an installed copy, run `go build -o ./bin/access ./cmd/access` and `./bin/access version`.
 
 - The executable is `access`. The Rust package is `access-client`, imported as `access_client`. Update MCP configuration to run `access mcp` and refresh the tools list. The new tool prefix is `access_`. Cached `axs_*` calls still work.
 - Access reads `ACCESS_HOME`, then legacy `AXS_HOME`. With neither configured, both clients reuse an existing `~/.axs` for keys, saved hosts and state. Fresh installations use `~/.access`. Keep the original directory in place and keep any custom service environment. New addresses use `access://`. Existing `axs://` pins and version 0 protocol identifiers stay valid.
@@ -332,7 +332,7 @@ One command cannot take less than one round trip, and access needs exactly one.
 go test ./...
 python3 conformance/decode.py     # a second decoder, checked against test vectors
 cargo test --manifest-path rust/Cargo.toml
-scripts/build.sh 0.5.0            # all six builds in dist/
+scripts/build.sh 0.6.0            # all six builds in dist/
 ```
 
 Access is written in Go. [access-client](rust/README.md) is a client library for Rust programs.

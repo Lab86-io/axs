@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "access-client"
-version = "0.6.0-dev"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",

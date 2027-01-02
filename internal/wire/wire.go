@@ -18,7 +18,7 @@ import (
 )
 
 // Software names this implementation. Releases set it at build time.
-var Software = "access/0.6.0-dev"
+var Software = "access/0.6.0"
 
 const (
 	Version     = 0
