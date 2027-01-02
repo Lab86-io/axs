@@ -132,10 +132,10 @@ func (h *Host) stay(ctx context.Context, tr *quic.Transport) error {
 					h.s.meet(e, id, m.Secret, []netip.AddrPort{m.Addr})
 				}
 			}
-		case "end": // the client left the relay, but it may be here in another way
+		case "end":
 			if ch, ok := parseChannel(m.Channel); ok {
-				if e := h.s.end(ch, false); e != nil && h.s.path(e) != Direct {
-					h.s.forget(e)
+				if e := h.s.end(ch, false); e != nil {
+					h.s.left(e)
 				}
 			}
 		}
