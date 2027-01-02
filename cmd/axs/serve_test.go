@@ -27,12 +27,17 @@ func TestOnePortForBoth(t *testing.T) {
 	}
 	defer taken.Close()
 	at := taken.Addr().String()
+	if pc, err := net.ListenPacket("udp", at); err != nil {
+		t.Skip(err) // another program has the UDP port
+	} else {
+		pc.Close()
+	}
 	if _, _, err := listenBoth(at); err == nil {
 		t.Error("two listen on one port")
 	}
 	pc, tl, err := listen(at, true)
 	if err != nil {
-		t.Skip(err) // another program has the UDP port
+		t.Fatal("the UDP port stayed open: ", err)
 	}
 	defer pc.Close()
 	if tl != nil || pc.LocalAddr().String() != at {

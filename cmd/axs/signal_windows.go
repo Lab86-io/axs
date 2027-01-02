@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -36,6 +38,18 @@ func openTTY() (*os.File, error) {
 
 func detached() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW}
+}
+
+// insist repeats do for a while. Windows refuses to replace a file that somebody
+// reads at that moment, and to open one that is being replaced.
+func insist(do func() error) error {
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		err := do()
+		busy := errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+		if !busy || time.Now().After(end) {
+			return err
+		}
+	}
 }
 
 // lockFile waits until no other process has f locked. Closing f unlocks it.

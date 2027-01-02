@@ -152,8 +152,11 @@ func TestGuideWrittenByManyAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 40 {
 		wg.Go(func() {
-			if err := writeGuide(path); err != nil && runtime.GOOS != "windows" { // which refuses to replace a file while another does
+			if err := writeGuide(path); err != nil {
 				t.Error(err)
+			}
+			if b, err := readFile(path); err != nil || string(b) != skill {
+				t.Errorf("while others write it: %v, %d bytes", err, len(b))
 			}
 		})
 	}

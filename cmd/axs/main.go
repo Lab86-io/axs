@@ -196,7 +196,7 @@ func (h *hostEntry) UnmarshalJSON(b []byte) error {
 
 func loadHosts() (map[string]hostEntry, error) {
 	m := map[string]hostEntry{}
-	b, err := os.ReadFile(hostsPath())
+	b, err := readFile(hostsPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	} else if err != nil {
@@ -262,7 +262,13 @@ func saveFile(path string, v any) error {
 	return replaceFile(path, append(b, '\n'), 0o600)
 }
 
-// replaceFile writes a file as a whole, also if others write it at once.
+// readFile reads a file that other commands may replace at any time.
+func readFile(path string) (b []byte, err error) {
+	err = insist(func() error { b, err = os.ReadFile(path); return err })
+	return b, err
+}
+
+// replaceFile writes a file as a whole, also if others read or write it at once.
 func replaceFile(path string, b []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp*")
 	if err != nil {
@@ -270,7 +276,7 @@ func replaceFile(path string, b []byte, mode os.FileMode) error {
 	}
 	_, err = f.Write(b)
 	if err = errors.Join(err, f.Close(), os.Chmod(f.Name(), mode)); err == nil {
-		err = os.Rename(f.Name(), path)
+		err = insist(func() error { return os.Rename(f.Name(), path) })
 	}
 	if err != nil {
 		os.Remove(f.Name())
