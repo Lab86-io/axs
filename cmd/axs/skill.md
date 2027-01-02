@@ -14,6 +14,8 @@ connection, a closed laptop or a cancelled call never kills them.
 
 Use any `name` whose `state` is `ready` as HOST. `not allowed` and `no axs` mean that the owner has to set something up. Tell them, and do not try to change it yourself. The simplest way for them is `axs pair` on that machine.
 
+`USER@HOST` works as with ssh if axs runs there as USER. It always acts as that one user, so for another one you get `wrong_user` and nothing is done.
+
 `offline` means that the machine cannot be reached now. It may be switched off or have no network, or axs may not run there. Try again later, and tell the owner if it stays that way.
 
 ## Run a command
@@ -41,6 +43,8 @@ Errors are JSON too, on stderr, with exit code 255. Read two fields:
 
 To make an important command safe to repeat, choose the id yourself:
 `axs exec HOST --id deploy-2026-01-05-a -- ./deploy.sh`
+
+Repeat the very same command line: with other options, such as another `--wait`, the id is refused with `id_conflict`. The result of a repeat has `replayed: true`. The MCP tool `axs_exec` takes the same `id`.
 
 ## Files
 

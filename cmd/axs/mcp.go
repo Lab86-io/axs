@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -28,7 +29,7 @@ func flagP(d string) obj { return obj{"type": "boolean", "description": d} }
 
 func tool(name, desc string, required []string, props obj) obj {
 	if props["host"] == nil {
-		props["host"] = str("Saved host name, or an axs:// address")
+		props["host"] = str("Saved host name, or an axs:// address. USER@NAME works too, if axs runs there as USER")
 	}
 	return obj{"name": name, "description": desc,
 		"inputSchema": obj{"type": "object", "properties": props, "required": append([]string{"host"}, required...)}}
@@ -42,7 +43,7 @@ var tools = []obj{
 		"Returns separate stdout and stderr, exit_code and state. If state is \"running\", the job continues on the host: follow it with axs_job. "+
 		"Long output keeps its head and tail; read the omitted bytes with axs_job action=read. Escape codes and progress redraws are removed.",
 		nil, obj{
-			"host":       str("Saved host name, or an axs:// address. Several names separated by commas run it on all of them at once"),
+			"host":       str("Saved host name, or an axs:// address. USER@NAME works too, if axs runs there as USER. Several names separated by commas run it on all of them at once"),
 			"argv":       obj{"type": "array", "items": obj{"type": "string"}, "description": "Program and arguments, passed exactly as given"},
 			"script":     str("Shell script, instead of argv"),
 			"cwd":        str("Working directory. Defaults to the home directory"),
@@ -53,6 +54,9 @@ var tools = []obj{
 			"raw":        flagP("Keep escape codes and progress redraws"),
 			"head":       num("Lines to keep from the start of each stream"),
 			"tail":       num("Lines to keep from the end of each stream. Without head and tail, a long stream keeps its first and last 8192 bytes"),
+			"id": str("Makes the call safe to repeat. Choose 16-64 characters of [A-Za-z0-9_-], new for each piece of work. The same call with the same id runs at most once on each host: " +
+				"a repeat returns the first run, with replayed=true. Every other argument must stay the same, wait_ms, head and tail included, or it fails with id_conflict. " +
+				"Use it for what must not happen twice. An error with retry=same_id that had no id names the one to repeat with"),
 		}),
 	tool("axs_job", "Follow up on a job: wait for it, read a byte range of its output, signal it, or list recent jobs.",
 		[]string{"action"}, obj{
@@ -98,6 +102,7 @@ type toolArgs struct {
 	Cwd     string            `json:"cwd"`
 	Env     map[string]string `json:"env"`
 	Stdin   *string           `json:"stdin"`
+	ID      string            `json:"id"`
 	WaitMs  int64             `json:"wait_ms"`
 	Timeout int64             `json:"timeout_ms"`
 	Head    int               `json:"head"`
@@ -160,6 +165,9 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, wire.Refuse("bad_request", "%v", err)
 	}
+	if name == "axs_exec" && a.ID != "" && !wire.ValidID(a.ID) {
+		return nil, wire.Refuse("bad_request", "id must be 16-64 characters of [A-Za-z0-9_-]")
+	}
 	if hosts := strings.Split(a.Host, ","); len(hosts) > 1 {
 		if name != "axs_exec" {
 			return nil, wire.Refuse("bad_request", "%s takes one host", name)
@@ -189,11 +197,15 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if a.Stdin != nil {
 			in = func() io.Reader { return bytes.NewReader([]byte(*a.Stdin)) }
 		}
-		r, err := c.Exec(ctx, client.NewID(), wire.ExecParams{Argv: a.Argv, Script: a.Script, Cwd: a.Cwd, Env: a.Env, TimeoutMs: a.Timeout, View: view}, in)
-		if err == nil {
-			show.cut(ctx, c, r, !a.Raw)
+		if a.ID == "" {
+			a.ID = client.NewID()
 		}
-		return r, err
+		r, err := c.Exec(ctx, a.ID, wire.ExecParams{Argv: a.Argv, Script: a.Script, Cwd: a.Cwd, Env: a.Env, TimeoutMs: a.Timeout, View: view}, in)
+		if err != nil {
+			return nil, &repeatable{err, a.ID}
+		}
+		show.cut(ctx, c, r, !a.Raw)
+		return r, nil
 	case "axs_terminal":
 		p := wire.JobParams{Job: a.Job, SettleMs: 400, View: wire.View{WaitMs: a.WaitMs}}
 		if a.Settle != nil {
@@ -271,6 +283,24 @@ func (b *bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 	return nil, wire.Refuse("bad_request", "unknown tool %q", name)
 }
 
+// repeatable is an error of a call that had an id.
+type repeatable struct {
+	error
+	id string
+}
+
+func (e *repeatable) Unwrap() error { return e.error }
+
+func failed(err error) obj {
+	we := asError(err)
+	o := obj{"error": we}
+	var r *repeatable
+	if errors.As(err, &r) && we.Retry == "same_id" {
+		o["id"] = r.id
+	}
+	return o
+}
+
 // everywhere runs one axs_exec call on several hosts at once.
 func (b *bridge) everywhere(ctx context.Context, hosts []string, raw json.RawMessage) any {
 	out := make([]obj, len(hosts))
@@ -286,7 +316,8 @@ func (b *bridge) everywhere(ctx context.Context, hosts []string, raw json.RawMes
 				v, err = b.call(ctx, "axs_exec", p)
 			}
 			if out[i] = (obj{"host": one["host"], "result": v}); err != nil {
-				out[i] = obj{"host": one["host"], "error": asError(err)}
+				out[i] = failed(err)
+				out[i]["host"] = one["host"]
 			}
 		})
 	}
@@ -350,7 +381,7 @@ func mcp(ctx context.Context) {
 						defer wg.Done()
 						v, err := b.call(ctx, p.Name, p.Args)
 						if err != nil {
-							v = obj{"error": asError(err)}
+							v = failed(err)
 						}
 						t, _ := wire.Marshal(v)
 						send(m.ID, "result", obj{"content": []obj{{"type": "text", "text": string(t)}}, "isError": err != nil})

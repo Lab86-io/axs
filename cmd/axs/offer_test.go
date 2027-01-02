@@ -99,3 +99,42 @@ func TestFirstUseSetsUp(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupOffersTheGuide(t *testing.T) {
+	t.Parallel()
+	host := newMachine(t)
+	host.serve()
+	up := func(m machineAt, answer string) string {
+		t.Helper()
+		out, code := m.typed(answer, "up", "--via-ssh", "user@box")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		return out
+	}
+	const question = "Show Claude Code and Codex on this machine how to use axs?"
+
+	m, dir := withHome(withSSH(t, newMachine(t), host), ".claude", ".codex")
+	if _, errs, code := m.axs("", "up", "--via-ssh", "user@box"); code != 0 || !strings.Contains(errs, "axs skill --install") || guidesIn(t, dir) != "" {
+		t.Errorf("without a terminal: %d %s", code, errs)
+	}
+	if out := up(m, "n"); !strings.Contains(out, question) || guidesIn(t, dir) != "" {
+		t.Errorf("declined: %s, %s", out, guidesIn(t, dir))
+	}
+	if out := up(m, "y"); strings.Contains(out, question) || guidesIn(t, dir) != "" {
+		t.Errorf("asked again: %s", out)
+	}
+
+	m, dir = withHome(withSSH(t, newMachine(t), host), ".claude", ".codex")
+	if out := up(m, ""); !strings.Contains(out, question) || strings.Count(guidesIn(t, dir), "axs/SKILL.md") != 2 {
+		t.Errorf("agreed: %s, %s", out, guidesIn(t, dir))
+	}
+	if out := up(m, "y"); strings.Contains(out, "SKILL.md") || strings.Contains(out, "[Y/n]") {
+		t.Errorf("it is there already: %s", out)
+	}
+
+	m, _ = withHome(withSSH(t, newMachine(t), host))
+	if out := up(m, "y"); strings.Contains(out, "[Y/n]") || strings.Contains(out, "skill") {
+		t.Errorf("without agents: %s", out)
+	}
+}
