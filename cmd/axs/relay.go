@@ -168,15 +168,7 @@ func serveRelay(ctx context.Context, listen []string, name string, c relay.Confi
 	r := relay.New(id, c)
 	var wg sync.WaitGroup
 	for _, at := range listen {
-		ua, err := net.ResolveUDPAddr("udp", at)
-		if err != nil {
-			die(err)
-		}
-		pc, err := net.ListenUDP("udp", ua)
-		if err != nil {
-			die(err)
-		}
-		tl, err := net.Listen("tcp", pc.LocalAddr().String())
+		pc, tl, err := listenBoth(at)
 		if err != nil {
 			die(err)
 		}
@@ -187,7 +179,7 @@ func serveRelay(ctx context.Context, listen []string, name string, c relay.Confi
 		}
 		fmt.Println(shown)
 		wg.Go(func() {
-			if err := r.Serve(ctx, pc, tl); err != nil {
+			if err := r.Serve(ctx, pc.(*net.UDPConn), tl); err != nil {
 				die(err)
 			}
 			pc.Close()

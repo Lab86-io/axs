@@ -92,21 +92,43 @@ func serveAt(ctx context.Context, s *server.Server, at string, tcp bool, open fu
 }
 
 // listen opens a port for UDP, and the same one for TCP, for networks that block
-// UDP. Without a fixed port it looks for one that is free for both.
+// UDP. It does without TCP if it has to.
 func listen(at string, tcp bool) (pc net.PacketConn, tl net.Listener, err error) {
+	if tcp {
+		if pc, tl, err = listenBoth(at); err == nil {
+			return pc, tl, nil
+		}
+	}
+	pc, udp := net.ListenPacket("udp", at)
+	if udp == nil && tcp {
+		fmt.Fprintf(os.Stderr, "axs: no TCP fallback: %v\n", err)
+	}
+	return pc, nil, udp
+}
+
+// listenBoth opens one port for UDP and TCP. Without a fixed one it looks for a
+// port that is free for both. Windows can keep a hundred in a row from one of
+// them, so they take turns in choosing.
+func listenBoth(at string) (pc net.PacketConn, tl net.Listener, err error) {
 	_, port, _ := net.SplitHostPort(at)
 	for n := 0; ; n++ {
-		if pc, err = net.ListenPacket("udp", at); err != nil || !tcp {
-			return pc, nil, err
+		if port == "0" && n%2 == 1 {
+			if tl, err = net.Listen("tcp", at); err == nil {
+				if pc, err = net.ListenPacket("udp", tl.Addr().String()); err != nil {
+					tl.Close()
+				}
+			}
+		} else if pc, err = net.ListenPacket("udp", at); err == nil {
+			if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
+				pc.Close()
+			}
 		}
-		if tl, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+		if err == nil {
 			return pc, tl, nil
 		}
 		if port != "0" || n == 20 {
-			fmt.Fprintf(os.Stderr, "axs: no TCP fallback: %v\n", err)
-			return pc, nil, nil
+			return nil, nil, err
 		}
-		pc.Close()
 	}
 }
 
