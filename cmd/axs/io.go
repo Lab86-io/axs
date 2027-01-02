@@ -33,26 +33,16 @@ func (l excerpt) view(waitMs int64, clean bool) wire.View {
 	if l == (excerpt{}) {
 		return wire.View{WaitMs: waitMs, Clean: clean}
 	}
-	return l.bytes(waitMs, usualLine) // and no Clean, which would move the offsets in Omitted
-}
-
-const usualLine = 160 // bytes, generously
-
-func (l excerpt) bytes(waitMs int64, perLine int) wire.View {
-	most := wire.MaxView
-	if l.head > 0 && l.tail > 0 {
-		most /= 2
-	}
-	n := func(lines int) int {
-		switch {
-		case lines == 0:
+	usual := func(lines int) int {
+		const line = 160 // bytes, generously
+		if lines == 0 {
 			return 0
-		case lines > most/perLine:
-			return most
 		}
-		return max(lines*perLine, 4<<10)
+		return max(min(lines, wire.MaxView/line+1)*line, 4<<10)
 	}
-	return wire.View{WaitMs: waitMs, Head: n(l.head), Tail: n(l.tail)}
+	head, tail := usual(l.head), usual(l.tail)
+	const all = wire.MaxView                                                                                       // if both want more than half of it, they get half
+	return wire.View{WaitMs: waitMs, Head: min(head, max(all-tail, all/2)), Tail: min(tail, max(all-head, all/2))} // and no Clean, which would move the offsets in Omitted
 }
 
 // cut reduces a result that was asked for with view. If the lines were longer
@@ -61,10 +51,20 @@ func (l excerpt) cut(ctx context.Context, c *client.Client, r *wire.JobResult, c
 	if l == (excerpt{}) {
 		return
 	}
-	all := l.bytes(1, wire.MaxView)
-	if all != l.bytes(1, usualLine) && !(r.Stdout.HasLines(l.head, l.tail) && r.Stderr.HasLines(l.head, l.tail)) {
+	h, t := r.Stdout.Need(l.head, l.tail)
+	h2, t2 := r.Stderr.Need(l.head, l.tail)
+	h, t = max(h, h2), max(t, t2)
+	switch wire.MaxView { // an end that is known gets what it needs, and the other one the rest
+	case h:
+		if h = wire.MaxView - t; t == wire.MaxView {
+			h, t = t/2, t/2
+		}
+	case t:
+		t -= h
+	}
+	if had := l.view(0, false); h > had.Head || t > had.Tail {
 		var more wire.JobResult
-		p := wire.JobParams{Job: r.Job, View: all}
+		p := wire.JobParams{Job: r.Job, View: wire.View{WaitMs: 1, Head: h, Tail: t}}
 		if err := c.Call(ctx, "job.wait", p, 0, nil, &more, nil); err == nil {
 			r.Stdout, r.Stderr = more.Stdout, more.Stderr
 		} else { // the command did run, so this is no failure of it

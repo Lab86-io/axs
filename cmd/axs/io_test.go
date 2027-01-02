@@ -236,6 +236,21 @@ func TestHeadAndTailCountLines(t *testing.T) {
 			t.Errorf("%s: %+v, left out %v", x.arg, r.Stdout, omitted)
 		}
 	}
+	// The ends may need very different parts of what a host gives at once.
+	for _, x := range []struct {
+		head, tail int
+		script     string
+	}{
+		{300, 2, "printf '%0149d\\n' $(seq 1 900)"},
+		{2, 300, "printf '%0149d\\n' $(seq 1 900)"},
+		{250, 1, "printf '%0149d\\n' $(seq 1 900); printf '%019999d\\n' 1"},
+		{1, 250, "printf '%019999d\\n' 1; printf '%0149d\\n' $(seq 1 900)"},
+	} {
+		r := result(t, b.must("exec", host, "--head", fmt.Sprint(x.head), "--tail", fmt.Sprint(x.tail), x.script+"; echo one >&2; echo two >&2"))
+		if h, z := strings.Count(r.Stdout.Data, "\n"), strings.Count(r.Stdout.Tail, "\n"); h != x.head || z != x.tail || r.Stderr.Data != "one\ntwo\n" {
+			t.Errorf("--head %d --tail %d of %s: %d and %d lines, and %+v", x.head, x.tail, x.script, h, z, r.Stderr)
+		}
+	}
 	// Unlike "| tail", showing less hides no failure.
 	for _, x := range []struct{ flag, want string }{{"--tail", "9\n"}, {"--head", "1\n"}} {
 		for to, hosts := range map[string]string{"one": host, "two": host + "," + host} {

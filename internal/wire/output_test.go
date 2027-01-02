@@ -8,7 +8,7 @@ import (
 
 // What Lines leaves out must be exactly what Omitted says, for every kind of text.
 func TestLines(t *testing.T) {
-	for _, text := range []string{"", "\n", "\n\n\n", "a", "a\n", "a\nb", "a\nb\nc\n", "é\n漢字\n\nx", "\xff\n\xfe\x80\n\x80\x80\n", strings.Repeat("line\n", 50)} {
+	for _, text := range []string{"", "\n", "\n\n\n", "a", "a\n", "a\nb", "a\nb\nc\n", "é\n漢字\n\nx", "\xff\n\xfe\x80\n\x80\x80\n", "a\n\x80X\n", "a\n\x80\x80\x80X", strings.Repeat("line\n", 50)} {
 		all := []byte(text)
 		count := bytes.Count(all, []byte("\n"))
 		if len(all) > 0 && all[len(all)-1] != '\n' {
@@ -38,6 +38,10 @@ func TestLines(t *testing.T) {
 					}
 					if bytes.Count(a, []byte("\n")) > head || bytes.Count(b, []byte("\n")) > tail {
 						t.Fatalf("%q %d %d: too much: %q %q", text, head, tail, a, b)
+					}
+					lines := bytes.SplitAfter(all, []byte("\n"))[:count]
+					if limit == len(all) && (!bytes.Equal(a, bytes.Join(lines[:head], nil)) || !bytes.Equal(b, bytes.Join(lines[count-tail:], nil))) {
+						t.Fatalf("%q %d %d: not these lines: %q %q", text, head, tail, a, b)
 					}
 					if limit == len(all) && head+tail >= count {
 						t.Fatalf("%q %d %d: left out %v for no reason", text, head, tail, *o.Omitted)
